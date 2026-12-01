@@ -155,7 +155,7 @@ jobs:
 
   windows_swift_6_4:
     runs-on: windows-latest
-    timeout-minutes: 8
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -168,6 +168,6 @@ jobs:
       - name: Build
         run: swift build --build-tests
       - name: Test
-        # the tests take under a minute; fail a hung run quickly (GitHub would wait 6 hours)
-        timeout-minutes: 5
+        # Swift Testing is slow on Windows, where the tests take 2 to 5 minutes; fail a hung run quickly
+        timeout-minutes: 8
         run: swift test --skip-build
