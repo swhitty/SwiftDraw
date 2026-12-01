@@ -102,6 +102,28 @@ struct ParserSymbolTests {
         #expect(svg.defs.elements["icon"] is DOM.Symbol)
     }
 
+    // <defs> is found anywhere, and an element in an unknown one inside it is still referenced
+    @Test
+    func elementsWithinUnknownElementsAreReferenced() throws {
+        let svg = try DOM.SVG.parse(
+            xml: """
+                <svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">
+                  <unknown>
+                    <circle id="a" r="1"/>
+                    <defs>
+                      <rect id="b" width="10" height="10"/>
+                      <unknown><ellipse id="c" rx="1" ry="2"/></unknown>
+                    </defs>
+                  </unknown>
+                  <use href="#a"/><use href="#b"/><use href="#c"/>
+                </svg>
+                """
+        )
+        #expect(svg.firstGraphicsElement(with: "a") is DOM.Circle)
+        #expect(svg.firstGraphicsElement(with: "b") is DOM.Rect)
+        #expect(svg.firstGraphicsElement(with: "c") is DOM.Ellipse)
+    }
+
     @Test
     func useWidthAndHeight() throws {
         let svg = try DOM.SVG.parse(

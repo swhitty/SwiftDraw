@@ -389,6 +389,79 @@ struct FilterBitmapTests {
         #expect(result.pixel(x: 3, y: 3) == clear)
     }
 
+    // noise fills only the primitive's subregion
+    @Test
+    func evaluateTurbulence() {
+        let turbulence = LayerTree.FilterLayer.Turbulence(
+            baseFrequencyX: 0.3,
+            baseFrequencyY: 0.2,
+            numOctaves: 2,
+            seed: 1,
+            isFractalNoise: true,
+            stitchTiles: false
+        )
+        let region = LayerTree.Rect(x: 0, y: 0, width: 8, height: 8)
+        let subregion = LayerTree.Rect(x: 2, y: 2, width: 4, height: 4)
+        let filter = LayerTree.FilterLayer(
+            region: region,
+            primitives: [primitive(.turbulence(turbulence), [], subregion)]
+        )
+
+        let result = filter.evaluate(
+            source: FilterBitmap(width: 8, height: 8),
+            environment: .init(transform: .identity, blur: { _, _, _ in })
+        )
+        let noise = FilterBitmap.turbulence(
+            width: 8,
+            height: 8,
+            turbulence,
+            tile: subregion,
+            transform: .identity,
+            linear: false
+        )
+        #expect(noise.pixel(x: 3, y: 3) != clear)
+        #expect(result.pixel(x: 3, y: 3) == noise.pixel(x: 3, y: 3))
+        #expect(result.pixel(x: 5, y: 2) == noise.pixel(x: 5, y: 2))
+        #expect(result.pixel(x: 1, y: 3) == clear)
+        #expect(result.pixel(x: 6, y: 3) == clear)
+    }
+
+    // the kernel faces user space's axes: this one copies a neighbour, on the other side when an axis is flipped
+    @Test(
+        arguments: [
+            (1, 1, 2, 2),
+            (-1, 1, 4, 2),
+            (1, -1, 2, 4),
+            (-1, -1, 4, 4),
+        ] as [(Float, Float, Int, Int)]
+    )
+    func evaluateConvolveMatrixFollowsFlippedAxes(scaleX: Float, scaleY: Float, x: Int, y: Int) {
+        let matrix = LayerTree.FilterLayer.ConvolveMatrix(
+            orderX: 3,
+            orderY: 3,
+            kernelMatrix: [1, 0, 0, 0, 0, 0, 0, 0, 0],
+            divisor: 1,
+            bias: 0,
+            targetX: 1,
+            targetY: 1,
+            edgeMode: .none,
+            preserveAlpha: false
+        )
+        let region = LayerTree.Rect(x: -100, y: -100, width: 200, height: 200)
+        let filter = LayerTree.FilterLayer(
+            region: region,
+            primitives: [primitive(.convolveMatrix(matrix), [.sourceGraphic], region)]
+        )
+        let transform = LayerTree.Transform.Matrix(a: scaleX, b: 0, c: 0, d: scaleY, tx: 0, ty: 0)
+
+        let result = filter.evaluate(
+            source: makeSquare(size: 7, from: 3, to: 3, color: red),
+            environment: .init(transform: transform, blur: { _, _, _ in })
+        )
+        #expect(result.pixel(x: x, y: y) == red)
+        #expect(result.pixel(x: 3, y: 3) == clear)
+    }
+
     @Test
     func evaluateDisabledPrimitiveIsTransparent() {
         let source = makeSquare(size: 4, from: 0, to: 3)
