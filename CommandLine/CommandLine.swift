@@ -73,7 +73,7 @@ extension SwiftDraw.CommandLine {
         Log.info(
             """
 
-            swiftdraw, version 0.30.0
+            swiftdraw, version 0.31.0
             copyright (c) 2026 Simon Whitty
 
             usage: swiftdraw <file.svg> [--format png | pdf | jpeg | swift | sfsymbol] [--size wxh] [--scale 1x | 2x | 3x]
