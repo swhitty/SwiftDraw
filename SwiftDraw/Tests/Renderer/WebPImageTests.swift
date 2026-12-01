@@ -47,11 +47,8 @@ struct LayerTreeWebPImageTests {
     @Test
     func elementCreatesWebPImage() throws {
         let image = DOM.Image(href: try #require(URL(maybeData: "data:image/webp;base64,f00d")))
-        guard case .image(let contents) = try LayerTree.Builder.makeImageContents(from: image) else {
-            Issue.record("expected image contents")
-            return
-        }
-        #expect(try contents.bitmap == .webp(#require(Data(base64Encoded: "f00d"))))
+        let data = try #require(Data(base64Encoded: "f00d"))
+        #expect(try LayerTree.Builder.makeImageContents(from: image) == .image(LayerTree.Image(bitmap: .webp(data))))
     }
 }
 
