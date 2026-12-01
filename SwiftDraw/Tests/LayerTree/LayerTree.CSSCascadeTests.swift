@@ -82,7 +82,8 @@ struct LayerTreeCSSCascadeTests {
     @Test
     func transformFromStyleAttribute() throws {
         let layer = try firstChild(#"<rect style="transform: rotate(90deg)" width="5" height="5"/>"#)
-        #expect(layer.transform == [.rotate(radians: .pi / 2)])
+        let expected = LayerTree.Transform.rotate(radians: .pi / 2)
+        #expect(layer.transform == [expected])
     }
 
     @Test

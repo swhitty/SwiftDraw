@@ -60,12 +60,11 @@ struct LayerTreeInvalidElementTests {
             return nil
         }
         // the path without d and the rect without width are dropped; x="" falls back to 0
-        #expect(
-            fills == [
-                .rgba(r: 1, g: 0, b: 0, a: 1, space: .srgb),
-                .rgba(r: 0, g: 1, b: 0, a: 1, space: .srgb),
-                .rgba(r: 0, g: 0, b: 1, a: 1, space: .srgb),
-            ]
-        )
+        let expected: [LayerTree.Color] = [
+            .rgba(r: 1, g: 0, b: 0, a: 1, space: .srgb),
+            .rgba(r: 0, g: 1, b: 0, a: 1, space: .srgb),
+            .rgba(r: 0, g: 0, b: 1, a: 1, space: .srgb),
+        ]
+        #expect(fills == expected)
     }
 }

@@ -147,30 +147,13 @@ extension LayerTree.Builder {
     }
 
     func makeInvalidReferences() -> Set<Reference> {
-        var containers = [(order: Int, container: ReferencedContainer)]()
-        var seen = Set<ReferencedContainer>()
-        func append(_ container: ReferencedContainer, id: String) {
-            guard seen.insert(container).inserted else { return }
-            containers.append((svg.defs.documentOrder[id] ?? Int.max, container))
-        }
-        for id in svg.defs.masks.compactMap(\.id) { append(.mask(id), id: id) }
-        for id in svg.defs.patterns.map(\.id) { append(.pattern(id), id: id) }
-        for id in svg.defs.markers.compactMap(\.id) { append(.marker(id), id: id) }
-        guard !containers.isEmpty else { return [] }
-        let ordered = containers.enumerated()
-            .sorted { ($0.element.order, $0.offset) < ($1.element.order, $1.offset) }
-            .map(\.element.container)
+        let ordered = makeOrderedContainers()
+        guard !ordered.isEmpty else { return [] }
 
-        // the first of each id is the one referenced
-        let lookup = ContainerLookup(
-            masks: Dictionary(svg.defs.masks.compactMap { m in m.id.map { ($0, m) } }, uniquingKeysWith: { a, _ in a }),
-            patterns: Dictionary(svg.defs.patterns.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }),
-            markers: Dictionary(
-                svg.defs.markers.compactMap { m in m.id.map { ($0, m) } },
-                uniquingKeysWith: { a, _ in a }
-            )
-        )
+        let lookup = makeContainerLookup()
         var edges = [ReferencedContainer: [(Reference, ReferencedContainer)]]()
+        // out of line: inlining it into the loops below makes the optimizer slow
+        @inline(never)
         func edgesOf(_ container: ReferencedContainer) -> [(Reference, ReferencedContainer)] {
             if let cached = edges[container] { return cached }
             let found = makeReferences(in: container, lookup: lookup)
@@ -198,11 +181,42 @@ extension LayerTree.Builder {
         return invalid
     }
 
+    /// The masks, patterns and markers in document order, the first of each id.
+    private func makeOrderedContainers() -> [ReferencedContainer] {
+        var containers = [(order: Int, container: ReferencedContainer)]()
+        var seen = Set<ReferencedContainer>()
+        func append(_ container: ReferencedContainer, id: String) {
+            guard seen.insert(container).inserted else { return }
+            containers.append((svg.defs.documentOrder[id] ?? Int.max, container))
+        }
+        for id in svg.defs.masks.compactMap(\.id) { append(.mask(id), id: id) }
+        for id in svg.defs.patterns.map(\.id) { append(.pattern(id), id: id) }
+        for id in svg.defs.markers.compactMap(\.id) { append(.marker(id), id: id) }
+        return containers.enumerated()
+            .sorted { ($0.element.order, $0.offset) < ($1.element.order, $1.offset) }
+            .map(\.element.container)
+    }
+
+    /// The first mask, pattern and marker with each id is the one referenced.
+    private func makeContainerLookup() -> ContainerLookup {
+        var lookup = ContainerLookup()
+        for mask in svg.defs.masks {
+            if let id = mask.id, lookup.masks[id] == nil { lookup.masks[id] = mask }
+        }
+        for pattern in svg.defs.patterns where lookup.patterns[pattern.id] == nil {
+            lookup.patterns[pattern.id] = pattern
+        }
+        for marker in svg.defs.markers {
+            if let id = marker.id, lookup.markers[id] == nil { lookup.markers[id] = marker }
+        }
+        return lookup
+    }
+
     /// The masks, patterns and markers by id.
     struct ContainerLookup {
-        var masks: [String: DOM.Mask]
-        var patterns: [String: DOM.Pattern]
-        var markers: [String: DOM.Marker]
+        var masks = [String: DOM.Mask]()
+        var patterns = [String: DOM.Pattern]()
+        var markers = [String: DOM.Marker]()
     }
 
     /// The references to patterns, masks and markers made by the contents of `container`,

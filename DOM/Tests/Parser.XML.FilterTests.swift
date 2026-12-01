@@ -222,16 +222,15 @@ struct ParserXMLFilterTests {
         ]
 
         let filter = try XMLParser().parseFilter(element)
-        #expect(
-            filter.effects == [
-                .flood(color: .keyword(.red), opacity: 0.5),
-                .flood(color: .rgbi(0, 0, 255, 1), opacity: 0.4),
-                .flood(color: .keyword(.black), opacity: 1),
-                .flood(color: .keyword(.black), opacity: 1),
-                .flood(color: .keyword(.blue), opacity: 1),
-                .flood(color: .keyword(.lime), opacity: 1),
-            ]
-        )
+        let expected: [DOM.Filter.Effect] = [
+            .flood(color: .keyword(.red), opacity: 0.5),
+            .flood(color: .rgbi(0, 0, 255, 1), opacity: 0.4),
+            .flood(color: .keyword(.black), opacity: 1),
+            .flood(color: .keyword(.black), opacity: 1),
+            .flood(color: .keyword(.blue), opacity: 1),
+            .flood(color: .keyword(.lime), opacity: 1),
+        ]
+        #expect(filter.effects == expected)
         // feFlood has no input
         #expect(filter.primitives[0].inputs == [])
     }
@@ -325,20 +324,19 @@ struct ParserXMLFilterTests {
         ]
 
         let filter = try XMLParser().parseFilter(element)
-        #expect(
-            filter.effects == [
-                .colorMatrix(.matrix(hardAlpha)),
-                .colorMatrix(.matrix(identity)),
-                .colorMatrix(.matrix(identity)),
-                .colorMatrix(.saturate(0.25)),
-                .colorMatrix(.saturate(1)),
-                .colorMatrix(.saturate(1)),
-                .colorMatrix(.hueRotate(90)),
-                .colorMatrix(.hueRotate(0)),
-                .colorMatrix(.luminanceToAlpha),
-                .colorMatrix(.matrix(identity)),
-            ]
-        )
+        let expected: [DOM.Filter.Effect] = [
+            .colorMatrix(.matrix(hardAlpha)),
+            .colorMatrix(.matrix(identity)),
+            .colorMatrix(.matrix(identity)),
+            .colorMatrix(.saturate(0.25)),
+            .colorMatrix(.saturate(1)),
+            .colorMatrix(.saturate(1)),
+            .colorMatrix(.hueRotate(90)),
+            .colorMatrix(.hueRotate(0)),
+            .colorMatrix(.luminanceToAlpha),
+            .colorMatrix(.matrix(identity)),
+        ]
+        #expect(filter.effects == expected)
     }
 
     @Test
@@ -419,15 +417,14 @@ struct ParserXMLFilterTests {
         )
 
         let filter = try #require(svg.defs.filters.first)
-        #expect(
-            filter.effects == [
-                .flood(color: .keyword(.black), opacity: 1),
-                .composite(.over),
-                .blend(.normal),
-                .colorMatrix(.matrix([1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0])),
-                .offset(dx: 0, dy: 1),
-            ]
-        )
+        let expected: [DOM.Filter.Effect] = [
+            .flood(color: .keyword(.black), opacity: 1),
+            .composite(.over),
+            .blend(.normal),
+            .colorMatrix(.matrix([1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0])),
+            .offset(dx: 0, dy: 1),
+        ]
+        #expect(filter.effects == expected)
         #expect(filter.primitives[1].inputs == [nil, nil])
         #expect(svg.childElements.count == 1)
     }

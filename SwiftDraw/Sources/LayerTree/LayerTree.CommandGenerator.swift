@@ -67,85 +67,97 @@ extension LayerTree {
             while let step = stack.popLast() {
                 switch step {
                 case let .beginLayer(layer, colorConverter):
-                    let state = makeCommandState(for: layer, colorConverter: colorConverter)
-
-                    //guard state.hasContents else { continue }
-                    if let filterLayer = state.filterLayer, filterLayer.region.isEmpty {
-                        // an empty filter region clips everything away (matches Chrome / Safari)
-                        continue
-                    }
-                    if state.hasFilters && state.filterLayer == nil && layer.hasUnsupportedFilters {
-                        if options.contains(.hideUnsupportedFilters) {
-                            continue
-                        }
-                        logUnsupportedFilters(layer.filters)
-                    }
-
-                    stack.append(.endLayer(layer, state))
-
-                    if state.hasOpacity || state.hasTransform || state.hasClip || state.hasMask {
-                        commands.append(.pushState)
-                    }
-
-                    commands.append(contentsOf: renderCommands(forTransforms: layer.transform))
-                    commands.append(contentsOf: renderCommands(forOpacity: layer.opacity))
-                    commands.append(contentsOf: renderCommands(forClip: layer.clip, using: layer.clipRule))
-
-                    if state.hasMask {
-                        commands.append(contentsOf: renderCommands(forMask: layer.mask))
-                        commands.append(.pushTransparencyLayer)
-                    }
-
-                    // filter is applied before clipping, masking and opacity
-                    if let filterLayer = state.filterLayer {
-                        commands.append(.pushFilterLayer(filterLayer))
-                        // what each feImage draws, for the renderer to rasterize into the filter's pixels
-                        for (index, primitive) in filterLayer.primitives.enumerated() {
-                            if case .image(let image) = primitive.effect {
-                                commands.append(
-                                    .filterImage(
-                                        primitive: index,
-                                        contents: renderCommands(for: image.layer, colorConverter: colorConverter)
-                                    )
-                                )
-                            }
-                        }
-                    }
-
-                    //push render of all of the layer contents in reverse order
-                    for contents in layer.contents.reversed() {
-                        switch makeRenderContents(for: contents, colorConverter: colorConverter) {
-                        case let .simple(cmd):
-                            stack.append(.contents(cmd))
-                        case let .layer(layer):
-                            stack.append(.beginLayer(layer, colorConverter))
-                        }
-                    }
-
+                    beginLayer(layer, colorConverter: colorConverter, commands: &commands, stack: &stack)
                 case let .contents(cmd):
                     commands.append(contentsOf: cmd)
 
                 case let .endLayer(_, state):
-                    if state.filterLayer != nil {
-                        commands.append(.popFilterLayer)
-                    }
-
-                    // composite the contents through the mask clip
-                    if state.hasMask {
-                        commands.append(.popTransparencyLayer)
-                    }
-
-                    if state.hasOpacity {
-                        commands.append(.popTransparencyLayer)
-                    }
-
-                    if state.hasOpacity || state.hasTransform || state.hasClip || state.hasMask {
-                        commands.append(.popState)
-                    }
+                    endLayer(state, commands: &commands)
                 }
             }
 
             return commands
+        }
+
+        private func beginLayer(
+            _ layer: Layer,
+            colorConverter: any ColorConverter,
+            commands: inout [RendererCommand<P.Types>],
+            stack: inout [RenderStep]
+        ) {
+            let state = makeCommandState(for: layer, colorConverter: colorConverter)
+
+            //guard state.hasContents else { continue }
+            if let filterLayer = state.filterLayer, filterLayer.region.isEmpty {
+                // an empty filter region clips everything away (matches Chrome / Safari)
+                return
+            }
+            if state.hasFilters && state.filterLayer == nil && layer.hasUnsupportedFilters {
+                if options.contains(.hideUnsupportedFilters) {
+                    return
+                }
+                logUnsupportedFilters(layer.filters)
+            }
+
+            stack.append(.endLayer(layer, state))
+
+            if state.hasOpacity || state.hasTransform || state.hasClip || state.hasMask {
+                commands.append(.pushState)
+            }
+
+            commands.append(contentsOf: renderCommands(forTransforms: layer.transform))
+            commands.append(contentsOf: renderCommands(forOpacity: layer.opacity))
+            commands.append(contentsOf: renderCommands(forClip: layer.clip, using: layer.clipRule))
+
+            if state.hasMask {
+                commands.append(contentsOf: renderCommands(forMask: layer.mask))
+                commands.append(.pushTransparencyLayer)
+            }
+
+            // filter is applied before clipping, masking and opacity
+            if let filterLayer = state.filterLayer {
+                commands.append(.pushFilterLayer(filterLayer))
+                // what each feImage draws, for the renderer to rasterize into the filter's pixels
+                for (index, primitive) in filterLayer.primitives.enumerated() {
+                    if case .image(let image) = primitive.effect {
+                        commands.append(
+                            .filterImage(
+                                primitive: index,
+                                contents: renderCommands(for: image.layer, colorConverter: colorConverter)
+                            )
+                        )
+                    }
+                }
+            }
+
+            //push render of all of the layer contents in reverse order
+            for contents in layer.contents.reversed() {
+                switch makeRenderContents(for: contents, colorConverter: colorConverter) {
+                case let .simple(cmd):
+                    stack.append(.contents(cmd))
+                case let .layer(layer):
+                    stack.append(.beginLayer(layer, colorConverter))
+                }
+            }
+        }
+
+        private func endLayer(_ state: CommandState, commands: inout [RendererCommand<P.Types>]) {
+            if state.filterLayer != nil {
+                commands.append(.popFilterLayer)
+            }
+
+            // composite the contents through the mask clip
+            if state.hasMask {
+                commands.append(.popTransparencyLayer)
+            }
+
+            if state.hasOpacity {
+                commands.append(.popTransparencyLayer)
+            }
+
+            if state.hasOpacity || state.hasTransform || state.hasClip || state.hasMask {
+                commands.append(.popState)
+            }
         }
 
         enum RenderStep {
@@ -325,19 +337,7 @@ extension LayerTree {
                 }
             case .linearGradient(let gradient):
                 if let pathBounds = shape.bounds, canRenderGradient(gradient.gradient) {
-                    let width = provider.createFloat(from: stroke.width)
-                    let cap = provider.createLineCap(from: stroke.cap)
-                    let join = provider.createLineJoin(from: stroke.join)
-                    let limit = provider.createFloat(from: stroke.miterLimit)
-
-                    commands.append(.pushState)
-                    commands.append(.setLineCap(cap))
-                    commands.append(.setLineJoin(join))
-                    commands.append(.setLine(width: width))
-                    commands.append(.setLineMiter(limit: limit))
-                    commands.append(contentsOf: renderCommands(forDash: stroke))
-                    commands.append(.clipStrokeOutline(path))
-
+                    commands.append(contentsOf: renderCommands(forClippingTo: stroke, of: path))
                     commands.append(
                         contentsOf: renderCommands(
                             forLinear: gradient,
@@ -352,19 +352,7 @@ extension LayerTree {
                 }
             case .radialGradient(let gradient):
                 if let pathBounds = shape.bounds, canRenderGradient(gradient.gradient) {
-                    let width = provider.createFloat(from: stroke.width)
-                    let cap = provider.createLineCap(from: stroke.cap)
-                    let join = provider.createLineJoin(from: stroke.join)
-                    let limit = provider.createFloat(from: stroke.miterLimit)
-
-                    commands.append(.pushState)
-                    commands.append(.setLineCap(cap))
-                    commands.append(.setLineJoin(join))
-                    commands.append(.setLine(width: width))
-                    commands.append(.setLineMiter(limit: limit))
-                    commands.append(contentsOf: renderCommands(forDash: stroke))
-                    commands.append(.clipStrokeOutline(path))
-
+                    commands.append(contentsOf: renderCommands(forClippingTo: stroke, of: path))
                     commands.append(
                         contentsOf: renderCommands(
                             forRadial: gradient,
@@ -385,21 +373,10 @@ extension LayerTree {
                         colorConverter: colorConverter
                     )
                 {
-                    let width = provider.createFloat(from: stroke.width)
-                    let cap = provider.createLineCap(from: stroke.cap)
-                    let join = provider.createLineJoin(from: stroke.join)
-                    let limit = provider.createFloat(from: stroke.miterLimit)
                     let area = provider.createPath(
                         from: .rect(within: pathBounds.outset(by: stroke.coverage), radii: .zero)
                     )
-
-                    commands.append(.pushState)
-                    commands.append(.setLineCap(cap))
-                    commands.append(.setLineJoin(join))
-                    commands.append(.setLine(width: width))
-                    commands.append(.setLineMiter(limit: limit))
-                    commands.append(contentsOf: renderCommands(forDash: stroke))
-                    commands.append(.clipStrokeOutline(path))
+                    commands.append(contentsOf: renderCommands(forClippingTo: stroke, of: path))
                     if stroke.opacity < 1 {
                         commands.append(.setAlpha(provider.createFloat(from: stroke.opacity)))
                     }
@@ -412,6 +389,28 @@ extension LayerTree {
                 ()
             }
 
+            return commands
+        }
+
+        /// Pushes a state clipped to the outline of the stroke of `path`.
+        private func renderCommands(
+            forClippingTo stroke: StrokeAttributes,
+            of path: P.Types.Path
+        ) -> [RendererCommand<P.Types>] {
+            let width = provider.createFloat(from: stroke.width)
+            let cap = provider.createLineCap(from: stroke.cap)
+            let join = provider.createLineJoin(from: stroke.join)
+            let limit = provider.createFloat(from: stroke.miterLimit)
+
+            var commands: [RendererCommand<P.Types>] = [
+                .pushState,
+                .setLineCap(cap),
+                .setLineJoin(join),
+                .setLine(width: width),
+                .setLineMiter(limit: limit),
+            ]
+            commands.append(contentsOf: renderCommands(forDash: stroke))
+            commands.append(.clipStrokeOutline(path))
             return commands
         }
 
@@ -615,13 +614,7 @@ extension LayerTree {
 
         func renderCommands(forClip shapes: [ClipShape], using rule: FillRule?) -> [RendererCommand<P.Types>] {
             guard !shapes.isEmpty else { return [] }
-            let paths = shapes.map { clip in
-                if clip.transform == .identity {
-                    return makeCachedPath(from: clip.shape)
-                } else {
-                    return makeCachedPath(from: .path(clip.shape.path.applying(matrix: clip.transform)))
-                }
-            }
+            let paths = shapes.map { makeCachedPath(from: $0.transformedShape) }
 
             let rule = provider.createFillRule(from: rule ?? .nonzero)
 
@@ -819,12 +812,68 @@ extension LayerTree.CommandGenerator {
         return first...max(first, last)
     }
 
+    static func resolvePattern(
+        _ pattern: LayerTree.Pattern,
+        in boundingBox: @autoclosure () -> LayerTree.Rect
+    ) -> (LayerTree.Pattern, LayerTree.Transform.Matrix)? {
+        LayerTree.Pattern.resolve(pattern, in: boundingBox())
+    }
+
+    func makeFilterLayer(
+        for layer: LayerTree.Layer,
+        colorConverter: any ColorConverter = DefaultColorConverter()
+    ) -> LayerTree.FilterLayer? {
+        LayerTree.FilterResolver(size: size).makeFilterLayer(for: layer, colorConverter: colorConverter)
+    }
+
+    func makeBounds(for layer: LayerTree.Layer) -> LayerTree.Rect? {
+        LayerTree.FilterResolver(size: size).makeBounds(for: layer)
+    }
+
+    func logUnsupportedFilters(_ filters: [LayerTree.FilterPrimitive]) {
+        guard !hasLoggedFilterWarning else { return }
+        LayerTree.FilterResolver.logUnsupportedFilters(filters, options: options)
+        hasLoggedFilterWarning = true
+    }
+
+    func logUnsupportedGradient() {
+        guard !hasLoggedGradientWarning else { return }
+        LogSink.warning("PDF does not support gradients with stop-opacity")
+        hasLoggedGradientWarning = true
+    }
+
+    func logUnsupportedSpread() {
+        guard !hasLoggedSpreadWarning else { return }
+        LogSink.warning(
+            "spreadMethod needs more than \(Self.maxSpreadStops) gradient stops; painting the average colour"
+        )
+        hasLoggedSpreadWarning = true
+    }
+
+    func logUnsupportedMask() {
+        guard !hasLoggedMaskWarning else { return }
+        LogSink.warning("PDF does not support transparency masks")
+        hasLoggedMaskWarning = true
+    }
+}
+
+extension LayerTree {
+
+    /// Resolves filters for `CommandGenerator`. Nothing here depends on the renderer's types, so it is
+    /// kept out of the generic class, which the optimizer specializes once per renderer.
+    struct FilterResolver {
+        var size: LayerTree.Size
+    }
+}
+
+extension LayerTree.FilterResolver {
+
     // Resolves the layer's filter into its user space; nil when a primitive is unsupported
     // or the filter region cannot be resolved (e.g. text-only contents under objectBoundingBox),
     // in which case the contents are drawn unfiltered.
     func makeFilterLayer(
         for layer: LayerTree.Layer,
-        colorConverter: any ColorConverter = DefaultColorConverter()
+        colorConverter: any ColorConverter
     ) -> LayerTree.FilterLayer? {
         guard !layer.filters.isEmpty,
             !layer.hasUnsupportedFilters
@@ -1259,8 +1308,7 @@ extension LayerTree.CommandGenerator {
         return true
     }
 
-    func logUnsupportedFilters(_ filters: [LayerTree.FilterPrimitive]) {
-        guard !hasLoggedFilterWarning else { return }
+    static func logUnsupportedFilters(_ filters: [LayerTree.FilterPrimitive], options: SVG.Options) {
         // name only what is unsupported: the rest of the filter renders
         let unsupported = filters.map(\.effect).filter { !$0.isSupported }
         let name =
@@ -1280,27 +1328,6 @@ extension LayerTree.CommandGenerator {
         }
 
         LogSink.warning("\(name) is not supported. Elements with this filter can be hidden with \(hint)")
-        hasLoggedFilterWarning = true
-    }
-
-    func logUnsupportedGradient() {
-        guard !hasLoggedGradientWarning else { return }
-        LogSink.warning("PDF does not support gradients with stop-opacity")
-        hasLoggedGradientWarning = true
-    }
-
-    func logUnsupportedSpread() {
-        guard !hasLoggedSpreadWarning else { return }
-        LogSink.warning(
-            "spreadMethod needs more than \(Self.maxSpreadStops) gradient stops; painting the average colour"
-        )
-        hasLoggedSpreadWarning = true
-    }
-
-    func logUnsupportedMask() {
-        guard !hasLoggedMaskWarning else { return }
-        LogSink.warning("PDF does not support transparency masks")
-        hasLoggedMaskWarning = true
     }
 }
 
@@ -1432,6 +1459,12 @@ private extension LayerTree.StrokeAttributes {
     }
 }
 
+private extension LayerTree.ClipShape {
+    var transformedShape: LayerTree.Shape {
+        transform == .identity ? shape : .path(shape.path.applying(matrix: transform))
+    }
+}
+
 private extension LayerTree.Point {
     func offset(_ vector: LayerTree.Point, times factor: LayerTree.Float) -> LayerTree.Point {
         LayerTree.Point(x + vector.x * factor, y + vector.y * factor)
@@ -1508,7 +1541,7 @@ private extension LayerTree.Rect {
     }
 }
 
-extension LayerTree.CommandGenerator {
+extension LayerTree.Pattern {
 
     /// Resolves a pattern against the bounding box of the element it fills (SVG 1.1 §13.3).
     ///
@@ -1518,7 +1551,7 @@ extension LayerTree.CommandGenerator {
     /// pattern disables rendering: a zero or negative tile, an empty bounding box with
     /// objectBoundingBox units, an empty viewBox, or a non-finite or non-invertible patternTransform.
     /// `bounds` is only evaluated when objectBoundingBox units need it.
-    static func resolvePattern(
+    static func resolve(
         _ pattern: LayerTree.Pattern,
         in boundingBox: @autoclosure () -> LayerTree.Rect
     ) -> (LayerTree.Pattern, LayerTree.Transform.Matrix)? {

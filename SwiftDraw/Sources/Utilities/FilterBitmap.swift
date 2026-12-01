@@ -112,70 +112,19 @@ extension LayerTree.FilterLayer {
                 }
             }
 
-            var result: FilterBitmap
-            let isLinear = primitive.colorInterpolation == .linearRGB
+            let result: FilterBitmap
             if primitive.subregion.width <= 0 || primitive.subregion.height <= 0 {
                 // Filter Effects 1 §9.4: a disabled primitive is transparent black
                 result = FilterBitmap(width: width, height: height)
             } else {
-                switch primitive.effect {
-                case let .gaussianBlur(stdDeviation: x, stdDeviationY: y):
-                    result = input(0)
-                    environment.gaussianBlur(&result, stdDeviation: x, stdDeviationY: y)
-                case let .offset(dx: dx, dy: dy):
-                    let vector = environment.transform.vector(dx, dy)
-                    result = FilterBitmap.offset(input(0), dx: vector.x, dy: vector.y)
-                case .flood(let color):
-                    result = FilterBitmap.flood(width: width, height: height, color: environment.color(color))
-                case .composite(let op):
-                    result = FilterBitmap.composite(input(0), input(1), op: op, linear: isLinear)
-                case .merge:
-                    result = FilterBitmap.merge(
-                        primitive.inputs.indices.map(input),
-                        width: width,
-                        height: height,
-                        linear: isLinear
-                    )
-                case .blend(let mode):
-                    result = FilterBitmap.blend(input(0), input(1), mode: mode, linear: isLinear)
-                case .colorMatrix(let matrix):
-                    result = FilterBitmap.colorMatrix(input(0), matrix: matrix, linear: isLinear)
-                case .componentTransfer(let transfer):
-                    result = FilterBitmap.componentTransfer(input(0), transfer, linear: isLinear)
-                case let .morphology(op, radiusX: rx, radiusY: ry):
-                    let radius = environment.transform.pixelRadius(rx, ry)
-                    result = FilterBitmap.morphology(
-                        input(0),
-                        op,
-                        radiusX: radius.x,
-                        radiusY: radius.y,
-                        linear: isLinear
-                    )
-                case .turbulence(let turbulence):
-                    result = FilterBitmap.turbulence(
-                        width: width,
-                        height: height,
-                        turbulence,
-                        tile: primitive.subregion,
-                        transform: environment.transform,
-                        linear: isLinear
-                    )
-                case .convolveMatrix(let matrix):
-                    // the kernel stays on the pixel axes, facing user space's x and y (it is not rotated)
-                    result = FilterBitmap.convolve(
-                        input(0),
-                        matrix,
-                        flipX: environment.transform.a < 0,
-                        flipY: environment.transform.d < 0,
-                        linear: isLinear
-                    )
-                case .image:
-                    // drawn in the encoding of the bitmaps, which linearRGB primitives decode as they read it
-                    result =
-                        environment.image(index).flatMap { $0.width == width && $0.height == height ? $0 : nil }
-                        ?? FilterBitmap(width: width, height: height)
-                }
-                result.clip(to: primitive.subregion, transform: environment.transform)
+                result = evaluate(
+                    primitive,
+                    at: index,
+                    width: width,
+                    height: height,
+                    environment: environment,
+                    input: input
+                )
             }
             results[index] = result
 
@@ -188,6 +137,78 @@ extension LayerTree.FilterLayer {
         }
 
         return results.last.flatMap { $0 } ?? FilterBitmap(width: width, height: height)
+    }
+
+    // The result of one primitive, clipped to its subregion
+    private func evaluate(
+        _ primitive: Primitive,
+        at index: Int,
+        width: Int,
+        height: Int,
+        environment: Environment,
+        input: (Int) -> FilterBitmap
+    ) -> FilterBitmap {
+        var result: FilterBitmap
+        let isLinear = primitive.colorInterpolation == .linearRGB
+        switch primitive.effect {
+        case let .gaussianBlur(stdDeviation: x, stdDeviationY: y):
+            result = input(0)
+            environment.gaussianBlur(&result, stdDeviation: x, stdDeviationY: y)
+        case let .offset(dx: dx, dy: dy):
+            let vector = environment.transform.vector(dx, dy)
+            result = FilterBitmap.offset(input(0), dx: vector.x, dy: vector.y)
+        case .flood(let color):
+            result = FilterBitmap.flood(width: width, height: height, color: environment.color(color))
+        case .composite(let op):
+            result = FilterBitmap.composite(input(0), input(1), op: op, linear: isLinear)
+        case .merge:
+            result = FilterBitmap.merge(
+                primitive.inputs.indices.map(input),
+                width: width,
+                height: height,
+                linear: isLinear
+            )
+        case .blend(let mode):
+            result = FilterBitmap.blend(input(0), input(1), mode: mode, linear: isLinear)
+        case .colorMatrix(let matrix):
+            result = FilterBitmap.colorMatrix(input(0), matrix: matrix, linear: isLinear)
+        case .componentTransfer(let transfer):
+            result = FilterBitmap.componentTransfer(input(0), transfer, linear: isLinear)
+        case let .morphology(op, radiusX: rx, radiusY: ry):
+            let radius = environment.transform.pixelRadius(rx, ry)
+            result = FilterBitmap.morphology(
+                input(0),
+                op,
+                radiusX: radius.x,
+                radiusY: radius.y,
+                linear: isLinear
+            )
+        case .turbulence(let turbulence):
+            result = FilterBitmap.turbulence(
+                width: width,
+                height: height,
+                turbulence,
+                tile: primitive.subregion,
+                transform: environment.transform,
+                linear: isLinear
+            )
+        case .convolveMatrix(let matrix):
+            // the kernel stays on the pixel axes, facing user space's x and y (it is not rotated)
+            result = FilterBitmap.convolve(
+                input(0),
+                matrix,
+                flipX: environment.transform.a < 0,
+                flipY: environment.transform.d < 0,
+                linear: isLinear
+            )
+        case .image:
+            // drawn in the encoding of the bitmaps, which linearRGB primitives decode as they read it
+            result =
+                environment.image(index).flatMap { $0.width == width && $0.height == height ? $0 : nil }
+                ?? FilterBitmap(width: width, height: height)
+        }
+        result.clip(to: primitive.subregion, transform: environment.transform)
+        return result
     }
 
     // An upper bound of the bitmaps alive at once while evaluating, SourceGraphic included,
