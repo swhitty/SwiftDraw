@@ -32,7 +32,7 @@
 #if canImport(Compression)
 import Foundation
 import Testing
-@testable import SwiftDraw
+@testable import SwiftDrawWOFF
 
 struct DataBrotliTests {
 

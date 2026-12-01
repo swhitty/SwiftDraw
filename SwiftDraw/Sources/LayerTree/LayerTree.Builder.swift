@@ -32,6 +32,7 @@
 // Convert a DOM.SVG into a layer tree
 
 import SwiftDrawDOM
+import SwiftDrawWOFF
 import Foundation
 
 extension LayerTree {
@@ -866,15 +867,13 @@ extension LayerTree.Builder {
                     return .truetype(data)
                 } else if mime == "font/woff" || format == "woff" {
                     #if canImport(Compression)
-                    let decoded = try WOFF(data: data)
-                    return .truetype(decoded.fontData)
+                    return try .truetype(WOFFDecoder.decodeWOFF(data))
                     #else
                     throw LayerTree.Error.invalid("unsupported font: \(mime)")
                     #endif
                 } else if mime == "font/woff2" || format == "woff2" {
                     #if canImport(Compression)
-                    let decoded = try WOFF2(data: data)
-                    return .truetype(decoded.fontData)
+                    return try .truetype(WOFFDecoder.decodeWOFF2(data))
                     #else
                     throw LayerTree.Error.invalid("unsupported font: \(mime)")
                     #endif
