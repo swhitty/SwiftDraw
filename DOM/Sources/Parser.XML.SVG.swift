@@ -160,23 +160,26 @@ package extension XMLParser {
         var stack: [(element: XML.Element, reached: Bool)] = root.children.reversed().map { ($0, true) }
         while let (element, reached) = stack.popLast() {
             try Task.checkCancellation()
+            let isWalked = walked.contains(element.name)
+            let isGraphics = Self.graphicsElementNames.contains(element.name)
+            let reachesChildren: Bool
             if reached {
                 // text holds no graphics elements, and leaves no children
-                if walked.contains(element.name) {
-                    stack.append(contentsOf: element.children.reversed().map { ($0, true) })
-                } else if !Self.graphicsElementNames.contains(element.name) {
-                    stack.append(contentsOf: element.children.reversed().map { ($0, false) })
-                }
-            } else if walked.contains(element.name) && !Self.graphicsElementNames.contains(element.name) {
+                guard isWalked || !isGraphics else { continue }
+                reachesChildren = isWalked
+            } else if isWalked && !isGraphics {
                 // <defs>, <clipPath>, <mask>, <pattern> and <marker> are found anywhere in the document
-                stack.append(contentsOf: element.children.reversed().map { ($0, true) })
-            } else if Self.graphicsElementNames.contains(element.name),
-                referenceContext.firstWithID.contains(ObjectIdentifier(element))
-            {
+                reachesChildren = true
+            } else if isGraphics, referenceContext.firstWithID.contains(ObjectIdentifier(element)) {
                 // parses (and registers) its subtree too
                 _ = try parseGraphicsElements([element])
-            } else if element.name != "text" {
-                stack.append(contentsOf: element.children.reversed().map { ($0, false) })
+                continue
+            } else {
+                guard element.name != "text" else { continue }
+                reachesChildren = false
+            }
+            for child in element.children.reversed() {
+                stack.append((child, reachesChildren))
             }
         }
     }

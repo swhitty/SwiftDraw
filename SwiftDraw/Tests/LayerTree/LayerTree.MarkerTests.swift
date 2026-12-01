@@ -306,13 +306,12 @@ struct LayerTreeMarkerTests {
             """
         )
         // the viewBox meets the viewport with a scale of 1, centred
-        #expect(
-            layers.first?.transform == [
-                .translate(tx: 10, ty: 10),
-                .rotate(radians: 180 * .pi / 180),
-                .translate(tx: -5, ty: -5),
-            ]
-        )
+        let expected: [LayerTree.Transform] = [
+            .translate(tx: 10, ty: 10),
+            .rotate(radians: 180 * .pi / 180),
+            .translate(tx: -5, ty: -5),
+        ]
+        #expect(layers.first?.transform == expected)
         // clipped to the viewport, which is wider than the viewBox
         #expect(
             layers.first.map(clip(of:)) == [

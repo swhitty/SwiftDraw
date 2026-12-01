@@ -18,7 +18,7 @@ let package = Package(
     targets: [
         .target(
             name: "SwiftDraw",
-            dependencies: ["SwiftDrawDOM"],
+            dependencies: ["SwiftDrawDOM", "SwiftDrawWOFF"],
             path: "SwiftDraw/Sources",
             swiftSettings: .upcomingFeatures,
             linkerSettings: [.linkedLibrary("z", .when(platforms: [.android]))]
@@ -27,6 +27,12 @@ let package = Package(
             name: "SwiftDrawDOM",
             dependencies: [],
             path: "DOM/Sources"
+        ),
+        .target(
+            name: "SwiftDrawWOFF",
+            dependencies: [],
+            path: "WOFF/Sources",
+            swiftSettings: .upcomingFeatures
         ),
         .executableTarget(
             name: "CommandLine",
@@ -45,7 +51,7 @@ let package = Package(
         ),
         .testTarget(
             name: "SwiftDrawTests",
-            dependencies: ["SwiftDraw"],
+            dependencies: ["SwiftDraw", "SwiftDrawWOFF"],
             path: "SwiftDraw/Tests",
             resources: [
                 .copy("Test.bundle")

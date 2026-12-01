@@ -151,18 +151,17 @@ struct LayerTreeFilterGraphTests {
         )
 
         #expect(filter.region == LayerTree.Rect(x: 0, y: 0, width: 108, height: 108))
-        #expect(
-            filter.effects == [
-                .flood(.rgba(r: 0, g: 0, b: 0, a: 0, space: .srgb)),
-                .colorMatrix([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 127, 0]),
-                .offset(dx: 0, dy: 4),
-                .gaussianBlur(stdDeviation: 2, stdDeviationY: 2),
-                .composite(.out),
-                .colorMatrix([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.25, 0]),
-                .blend(.normal),
-                .blend(.normal),
-            ]
-        )
+        let expected: [LayerTree.FilterLayer.Effect] = [
+            .flood(.rgba(r: 0, g: 0, b: 0, a: 0, space: .srgb)),
+            .colorMatrix([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 127, 0]),
+            .offset(dx: 0, dy: 4),
+            .gaussianBlur(stdDeviation: 2, stdDeviationY: 2),
+            .composite(.out),
+            .colorMatrix([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.25, 0]),
+            .blend(.normal),
+            .blend(.normal),
+        ]
+        #expect(filter.effects == expected)
         #expect(
             filter.primitives.map(\.inputs) == [
                 [],

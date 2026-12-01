@@ -34,7 +34,7 @@ import Testing
 #if canImport(CoreGraphics)
 import CoreGraphics
 #endif
-@testable import SwiftDraw
+@testable import SwiftDrawWOFF
 
 struct TTFTests {
 

@@ -457,20 +457,32 @@ package extension DOM.StyleSheet {
             self.attributes = rules.map(\.attributes)
             self.importantAttributes = rules.map(\.importantAttributes)
             guard !rules.isEmpty else { return }
+            self.indexSelectors()
+            self.indexElements(root)
+        }
 
+        private func indexSelectors() {
             for (index, selector) in selectors.enumerated() {
                 let key = selector.compounds[selector.compounds.count - 1]
                 if let id = key.ids.first {
-                    byID[id, default: []].append(index)
+                    Self.append(index, for: id, to: &byID)
                 } else if let name = key.classes.first {
-                    byClass[name, default: []].append(index)
+                    Self.append(index, for: name, to: &byClass)
                 } else if let element = key.element {
-                    byType[element, default: []].append(index)
+                    Self.append(index, for: element, to: &byType)
                 } else {
                     universal.append(index)
                 }
             }
+        }
 
+        /// Out of line: inlining it three times makes the optimizer slow.
+        @inline(never)
+        private static func append(_ index: Int, for key: String, to buckets: inout [String: [Int]]) {
+            buckets[key, default: []].append(index)
+        }
+
+        private func indexElements(_ root: XML.Element) {
             var stack = [root]
             while let e = stack.popLast() {
                 for (i, child) in e.children.enumerated() {

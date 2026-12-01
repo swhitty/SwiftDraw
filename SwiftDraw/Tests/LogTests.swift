@@ -65,13 +65,12 @@ struct LogTests {
         handler(.warning, "\(token) unsupported")
         handler(.error, "\(token) invalid")
 
-        #expect(
-            messages.lines == [
-                "info: \(token) alignment",
-                "warning: \(token) unsupported",
-                "error: \(token) invalid",
-            ]
-        )
+        let expected: [String] = [
+            "info: \(token) alignment",
+            "warning: \(token) unsupported",
+            "error: \(token) invalid",
+        ]
+        #expect(messages.lines == expected)
     }
 
     @Test
@@ -115,13 +114,12 @@ struct LogTests {
         LogSink.warning("\(token) unsupported")
         LogSink.error("\(token) invalid")
 
-        #expect(
-            messages.lines == [
-                "info: \(token) alignment",
-                "warning: \(token) unsupported",
-                "error: \(token) invalid",
-            ]
-        )
+        let expected: [String] = [
+            "info: \(token) alignment",
+            "warning: \(token) unsupported",
+            "error: \(token) invalid",
+        ]
+        #expect(messages.lines == expected)
     }
 
     // Commands are only generated when CoreGraphics is available; the renderer

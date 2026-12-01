@@ -505,29 +505,10 @@ extension LayerTree.Builder {
         for chunk in chunks {
             let shift = chunk.shift
             for run in chunk.runs {
-                // SVG 1.1 §11.6.2: a hidden run is not drawn, but keeps its advance
-                guard run.state.visibility == .visible else { continue }
-                var state = run.state
-                if isClip {
-                    state.fill = .color(.keyword(.white))
-                    state.fillOpacity = 1
-                    state.stroke = .color(.none)
-                }
-                let point = LayerTree.Point(run.origin.x + shift, run.origin.y)
-                let glyphs = run.glyphs?.map {
-                    PlacedGlyph(
-                        fontName: $0.fontName,
-                        glyph: $0.glyph,
-                        position: LayerTree.Point($0.position.x + shift, $0.position.y),
-                        scaleX: $0.scaleX
-                    )
-                }
                 if let runContents = makeTextRunContents(
-                    run.string,
-                    glyphs: glyphs,
-                    at: point,
-                    with: state,
-                    rotate: run.rotate,
+                    run,
+                    shift: shift,
+                    isClip: isClip,
                     for: text,
                     bounds: textBounds
                 ) {
@@ -546,6 +527,41 @@ extension LayerTree.Builder {
             contents.forEach(layer.appendContents)
             return .layer(layer)
         }
+    }
+
+    /// A run moved by the `shift` of its chunk; nil when it draws nothing.
+    private func makeTextRunContents(
+        _ run: TextRunPlacement,
+        shift: LayerTree.Float,
+        isClip: Bool,
+        for text: DOM.Text,
+        bounds: () -> LayerTree.Rect?
+    ) -> LayerTree.Layer.Contents? {
+        // SVG 1.1 §11.6.2: a hidden run is not drawn, but keeps its advance
+        guard run.state.visibility == .visible else { return nil }
+        var state = run.state
+        if isClip {
+            state.fill = .color(.keyword(.white))
+            state.fillOpacity = 1
+            state.stroke = .color(.none)
+        }
+        let glyphs = run.glyphs?.map {
+            PlacedGlyph(
+                fontName: $0.fontName,
+                glyph: $0.glyph,
+                position: LayerTree.Point($0.position.x + shift, $0.position.y),
+                scaleX: $0.scaleX
+            )
+        }
+        return makeTextRunContents(
+            run.string,
+            glyphs: glyphs,
+            at: LayerTree.Point(run.origin.x + shift, run.origin.y),
+            with: state,
+            rotate: run.rotate,
+            for: text,
+            bounds: bounds
+        )
     }
 
     /// `rotate` of a glyph: clockwise in degrees about `point`

@@ -35,7 +35,7 @@ import Testing
 import CoreGraphics
 import CoreText
 import ImageIO
-@testable import SwiftDraw
+@testable import SwiftDrawWOFF
 
 struct WOFF2Tests {
 

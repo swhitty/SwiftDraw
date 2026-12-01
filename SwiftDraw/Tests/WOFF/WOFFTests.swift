@@ -33,7 +33,7 @@
 import Foundation
 import Testing
 import CoreGraphics
-@testable import SwiftDraw
+@testable import SwiftDrawWOFF
 
 struct WOFFTests {
 

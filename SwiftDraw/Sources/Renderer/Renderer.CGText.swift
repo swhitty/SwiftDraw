@@ -439,15 +439,15 @@ public final class CGTextRenderer: Renderer {
 
         let space = createOrGetColorSpace(for: gradient.colorSpace)
         let locationsIdentifier = "locations".makeIdentifier(idx)
-        let code = """
+        let code: String = """
             var \(locationsIdentifier): [CGFloat] = [\(pointsTxt)]
             let \(identifier) = CGGradient(
               colorsSpace: \(space.rawValue),
               colors: [\(colorTxt)] as CFArray,
               locations: &\(locationsIdentifier)
             )!
-            """.split(separator: "\n").map(String.init)
-        lines.append(contentsOf: code)
+            """
+        lines.append(contentsOf: code.split(separator: "\n").map { String($0) })
         return identifier
     }
 
@@ -564,7 +564,7 @@ public final class CGTextRenderer: Renderer {
         let device = "maskDevice".makeIdentifier(maskCount)
         let rect = "maskRect".makeIdentifier(maskCount)
         let context = "maskContext".makeIdentifier(maskCount)
-        let code = """
+        let code: String = """
             let \(device) = ctx.userSpaceToDeviceSpaceTransform
             let \(rect) = ctx.boundingBoxOfClipPath.applying(\(device)).integral
             let \(context) = CGContext(
@@ -579,8 +579,8 @@ public final class CGTextRenderer: Renderer {
             \(context).fill(CGRect(x: 0, y: 0, width: \(context).width, height: \(context).height))
             \(context).translateBy(x: -\(rect).minX, y: -\(rect).minY)
             \(context).concatenate(\(device))
-            """.split(separator: "\n").map(String.init)
-        lines.append(contentsOf: code)
+            """
+        lines.append(contentsOf: code.split(separator: "\n").map { String($0) })
 
         let outer = (lines, colorSpaces, colors, paths, transforms, gradients, patterns)
         lines = []
