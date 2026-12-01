@@ -605,6 +605,8 @@ struct CGProvider: RendererTypeProvider {
             return CGImage.from(data: d)
         case .png(let d):
             return CGImage.from(data: d)
+        case .webp(let d):
+            return CGImage.from(data: d)
         }
     }
 

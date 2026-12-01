@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="200" height="200" viewBox="0 0 200 200">
+    <filter id="webp" x="0" y="0" width="1" height="1">
+        <feImage href="data:image/webp;base64,UklGRjgAAABXRUJQVlA4TCwAAAAvH8AHEB8gEEjaH3qN+RcQFPk/2vwH8KWAMNtokpOc5BHcP6L/sW1Vv6oAvw==" />
+    </filter>
+    <rect width="200" height="200" fill="silver" />
+    <!-- lossy -->
+    <image x="10" y="10" width="80" height="80" xlink:href="data:image/webp;base64,UklGRnAAAABXRUJQVlA4IGQAAABQBACdASogACAAAMASJaACdMoRwN4B+AH7AfyvnDNAuwH7Afx3P+xEhqVAAP76IZf/d2/bVu//WpPSLJyv+tdpBBmQ76x2geI/3/D7sNIud/SS3Tl2G/8y3UoMlf8NcKMNSAAA" />
+    <!-- lossless, transparent bottom right -->
+    <image x="110" y="10" width="80" height="80" href="data:image/webp;base64,UklGRjgAAABXRUJQVlA4TCwAAAAvH8AHEB8gEEjaH3qN+RcQFPk/2vwH8KWAMNtokpOc5BHcP6L/sW1Vv6oAvw==" />
+    <!-- lossy, transparent bottom right -->
+    <image x="10" y="110" width="80" height="80" href="data:image/webp;base64,UklGRpwAAABXRUJQVlA4WAoAAAAQAAAAHwAAHwAAQUxQSBUAAAABDzD/ERFCIED4nxZAQET/J8BBaAEAVlA4IGAAAAAQBACdASogACAAAMASJaACdMoRwN4B+AH7AfyvnDNAuwH7AZ32IkNgAAD++iGX/3dv24oO//WpPSLJyv+tdpBGA24VQPGQ0607/SHtuxozTpFDJWTf4Fo6HGEyZuRmAAA=" />
+    <!-- feImage -->
+    <rect x="110" y="110" width="80" height="80" filter="url(#webp)" />
+</svg>
