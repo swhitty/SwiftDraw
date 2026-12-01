@@ -42,6 +42,7 @@ extension LayerTree {
         var preserveAspectRatio: DOM.PreserveAspectRatio = .default
 
         enum Bitmap: Hashable {
+            case avif(Data)
             case jpeg(Data)
             case png(Data)
             case webp(Data)
@@ -61,6 +62,8 @@ extension LayerTree {
                 self.bitmap = .jpeg(data)
             case "image/jpg":
                 self.bitmap = .jpeg(data)
+            case "image/avif":
+                self.bitmap = .avif(data)
             case "image/webp":
                 self.bitmap = .webp(data)
             default:
