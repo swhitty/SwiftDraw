@@ -601,6 +601,8 @@ struct CGProvider: RendererTypeProvider {
 
     func createImage(from image: LayerTree.Image) -> CGImage? {
         switch image.bitmap {
+        case .avif(let d):
+            return CGImage.from(data: d)
         case .jpeg(let d):
             return CGImage.from(data: d)
         case .png(let d):
