@@ -44,6 +44,7 @@ extension LayerTree {
         enum Bitmap: Hashable {
             case jpeg(Data)
             case png(Data)
+            case webp(Data)
         }
 
         init(bitmap: Bitmap) {
@@ -60,6 +61,8 @@ extension LayerTree {
                 self.bitmap = .jpeg(data)
             case "image/jpg":
                 self.bitmap = .jpeg(data)
+            case "image/webp":
+                self.bitmap = .webp(data)
             default:
                 return nil
             }
