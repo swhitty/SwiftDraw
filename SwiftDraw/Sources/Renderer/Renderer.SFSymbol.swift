@@ -114,7 +114,8 @@ public struct SFSymbolRenderer {
     }
 
     func render(default image: DOM.SVG, ultralight: DOM.SVG?, black: DOM.SVG?) throws -> String {
-        guard let pathsRegular = Self.getPaths(for: image) else {
+        let variants = Self.getVariantPaths(regular: image, ultralight: ultralight, black: black)
+        guard let pathsRegular = variants.regular else {
             throw Error("No valid content found.")
         }
         var template = try SFSymbolTemplate.make()
@@ -130,7 +131,7 @@ public struct SFSymbolRenderer {
         template.regular.appendPaths(pathsRegular, from: boundsRegular, isLegacy: isLegacyInsets)
 
         if let ultralight = ultralight,
-            let paths = Self.getPaths(for: ultralight)
+            let paths = variants.ultralight
         {
             let bounds = try makeBounds(
                 svg: ultralight,
@@ -150,7 +151,7 @@ public struct SFSymbolRenderer {
         }
 
         if let black = black,
-            let paths = Self.getPaths(for: black)
+            let paths = variants.black
         {
             let bounds = try makeBounds(svg: black, paths: paths, destination: template.black.bounds, for: .black)
             template.black.appendPaths(paths, from: bounds, isLegacy: isLegacyInsets)
@@ -297,20 +298,117 @@ extension SFSymbolRenderer {
         scale.isFinite && scale > 0 ? scale : 1
     }
 
-    static func getPaths(for svg: DOM.SVG) -> [SymbolPath]? {
+    /// How a shape's stroke is added to a symbol. Cases are in order of preference.
+    enum StrokeMode: CaseIterable {
+        /// a fill and its expanded stroke are one path, and hidden holes in a stroke are removed
+        case merged
+        /// a fill and its expanded stroke are two paths, and hidden holes in a stroke are shrunk to a point
+        case separate
+        /// the stroke of a filled shape is left out
+        case fillOnly
+    }
+
+    /// Paths for each variant that has its own source. Merging a fill with its stroke or removing a hole can
+    /// give a shape a different structure at each weight, such as when a heavier stroke closes a hole. The
+    /// weights can't be interpolated then, so each shape uses the first mode that suits every variant.
+    static func getVariantPaths(
+        regular: DOM.SVG,
+        ultralight: DOM.SVG?,
+        black: DOM.SVG?
+    ) -> (regular: [SymbolPath]?, ultralight: [SymbolPath]?, black: [SymbolPath]?) {
+        let sources = [regular, ultralight, black]
+        guard sources.compactMap({ $0 }).count > 1 else {
+            return (getPaths(for: regular), nil, nil)
+        }
+
+        // the shapes of each variant, in each mode
+        let variants = sources.compactMap { $0 }.map(makeVariantShapes)
+        let shapeCount = variants[0].count
+        let isMatched = variants.allSatisfy { $0.count == shapeCount }
+
+        var paths = [[SymbolPath]](repeating: [], count: variants.count)
+        for index in 0..<(isMatched ? shapeCount : 0) {
+            let shapes = variants.map { $0[index] }
+            let mode =
+                StrokeMode.allCases.first { mode in
+                    isInterpolatable(shapes.map { $0[mode] ?? [] }, normalizes: mode != .merged)
+                } ?? .fillOnly
+            warnIfUnstroked(shapes, mode: mode)
+            for i in paths.indices {
+                paths[i] += shapes[i][mode] ?? []
+            }
+        }
+        if !isMatched {
+            // the sources have different shapes, so they can only be matched as a whole
+            let mode =
+                StrokeMode.allCases.first { mode in
+                    isInterpolatable(variants.map { $0.flatMap { $0[mode] ?? [] } }, normalizes: mode != .merged)
+                } ?? .fillOnly
+            warnIfUnstroked(variants.flatMap { $0 }, mode: mode)
+            paths = variants.map { $0.flatMap { $0[mode] ?? [] } }
+        }
+
+        var remaining = paths[...]
+        func next(_ source: DOM.SVG?) -> [SymbolPath]? {
+            guard source != nil, let first = remaining.popFirst(), !first.isEmpty else { return nil }
+            return first
+        }
+        return (next(regular), next(ultralight), next(black))
+    }
+
+    private static func warnIfUnstroked(_ shapes: [[StrokeMode: [SymbolPath]]], mode: StrokeMode) {
+        guard mode == .fillOnly, shapes.contains(where: { $0[.fillOnly] != $0[.separate] }) else { return }
+        LogSink.warning("stroke of a filled shape can't be interpolated between weights, drawn unstroked.")
+    }
+
+    private static func makeVariantShapes(for svg: DOM.SVG) -> [[StrokeMode: [SymbolPath]]] {
+        let modes = StrokeMode.allCases.map { mode in
+            (mode, Dictionary(grouping: getPaths(for: svg, strokeMode: mode) ?? [], by: \.source))
+        }
+        // clipping can leave a shape with paths in one mode and none in another
+        let sources = Set(modes.flatMap { $0.1.keys }).sorted { $0.lexicographicallyPrecedes($1) }
+        return sources.map { source in
+            Dictionary(uniqueKeysWithValues: modes.map { ($0, $1[source] ?? []) })
+        }
+    }
+
+    /// Whether the paths have the same structure in every variant. `normalizes` allows the differences that
+    /// `SFSymbolTemplate.normalizeVariants()` repairs. Outlines of a union must match without it, as its points
+    /// could be paired wrongly.
+    static func isInterpolatable(_ variants: [[SymbolPath]], normalizes: Bool) -> Bool {
+        guard let first = variants.first, variants.allSatisfy({ $0.count == first.count }) else { return false }
+        return first.indices.allSatisfy { index in
+            var segments = variants.map { makeDOMPath(for: $0[index].path).segments }
+            if normalizes {
+                // a variant without its own source uses the regular paths
+                var a = segments[0]
+                var b = segments[1]
+                var c = segments[segments.count - 1]
+                SFSymbolTemplate.normalizeSegments(&a, &b, &c)
+                segments = [a, b, c]
+            }
+            return Set(segments.map { $0.map(\.commandType) }).count == 1
+        }
+    }
+
+    static func getPaths(for svg: DOM.SVG, strokeMode: StrokeMode = .merged) -> [SymbolPath]? {
         let layer = LayerTree.Builder(svg: svg).makeLayer()
-        let paths = getSymbolPaths(for: layer)
+        let paths = getSymbolPaths(for: layer, strokeMode: strokeMode)
         return paths.isEmpty ? nil : paths
     }
 
-    struct SymbolPath {
+    struct SymbolPath: Equatable {
         var `class`: String?
         var path: LayerTree.Path
+        /// The position of the shape within each of the layers that contain it.
+        var source: [Int] = []
     }
 
     static func getSymbolPaths(
         for layer: LayerTree.Layer,
-        ctm: LayerTree.Transform.Matrix = .identity
+        ctm: LayerTree.Transform.Matrix = .identity,
+        strokeMode: StrokeMode = .merged,
+        source: [Int] = []
     ) -> [SymbolPath] {
 
         let isSFSymbolLayer = containsAcceptedName(layer.class)
@@ -328,30 +426,52 @@ extension SFSymbolRenderer {
 
         let symbolClass = isSFSymbolLayer ? layer.class : nil
 
-        for c in makeUnorderedContents(of: layer) {
+        for (index, c) in makeUnorderedContents(of: layer).enumerated() {
+            let source = source + [index]
             switch c {
             case let .shape(shape, stroke, fill):
 
-                if let fillPath = makeFillPath(for: shape, fill: fill, preserve: isSFSymbolLayer) {
-                    if fill.rule == .evenodd {
-                        paths.append(SymbolPath(class: symbolClass, path: fillPath.applying(matrix: ctm).makeNonZero()))
-                    } else {
-                        paths.append(SymbolPath(class: symbolClass, path: fillPath.applying(matrix: ctm)))
-                    }
-                } else if let strokePath = makeStrokePath(for: shape, stroke: stroke, preserve: isSFSymbolLayer) {
-                    paths.append(SymbolPath(class: symbolClass, path: strokePath.applying(matrix: ctm)))
+                if isVisible(fill), isVisible(stroke) {
+                    paths += makeFillAndStrokePaths(
+                        for: shape,
+                        fill: fill,
+                        stroke: stroke,
+                        class: symbolClass,
+                        ctm: ctm,
+                        strokeMode: strokeMode,
+                        source: source
+                    )
+                } else if let fillPath = makeFillPath(for: shape, fill: fill, preserve: isSFSymbolLayer) {
+                    paths.append(
+                        SymbolPath(
+                            class: symbolClass,
+                            path: makeSymbolFill(fillPath, rule: fill.rule, ctm: ctm),
+                            source: source
+                        )
+                    )
+                } else if isSFSymbolLayer || isVisible(stroke),
+                    let strokePath = makeStrokePath(
+                        for: shape,
+                        stroke: stroke,
+                        class: symbolClass,
+                        ctm: ctm,
+                        strokeMode: strokeMode,
+                        source: source
+                    )
+                {
+                    paths.append(strokePath)
                 }
 
             case let .text(text, point, attributes):
                 if let path = makePath(for: text, at: point, with: attributes) {
-                    paths.append(SymbolPath(class: symbolClass, path: path.applying(matrix: ctm)))
+                    paths.append(SymbolPath(class: symbolClass, path: path.applying(matrix: ctm), source: source))
                 }
             case .glyphs(let run):
                 if let path = makePath(for: run) {
-                    paths.append(SymbolPath(class: symbolClass, path: path.applying(matrix: ctm)))
+                    paths.append(SymbolPath(class: symbolClass, path: path.applying(matrix: ctm), source: source))
                 }
             case .layer(let l):
-                paths.append(contentsOf: getSymbolPaths(for: l, ctm: ctm))
+                paths.append(contentsOf: getSymbolPaths(for: l, ctm: ctm, strokeMode: strokeMode, source: source))
             default:
                 ()
             }
@@ -419,7 +539,7 @@ extension SFSymbolRenderer {
                 clipUnits: clipUnits,
                 clipCTM: ctm
             ) {
-                result.append(SymbolPath(class: symbolPath.class, path: clipped))
+                result.append(SymbolPath(class: symbolPath.class, path: clipped, source: symbolPath.source))
             }
         }
         return result
@@ -429,12 +549,63 @@ extension SFSymbolRenderer {
         #endif
     }
 
+    static func isVisible(_ fill: LayerTree.FillAttributes) -> Bool {
+        fill.fill != .none && fill.opacity > 0
+    }
+
+    static func isVisible(_ stroke: LayerTree.StrokeAttributes) -> Bool {
+        stroke.color != .none && stroke.width > 0 && stroke.opacity > 0
+    }
+
+    /// The silhouette of a shape that is both filled and stroked: a single path, or the fill then the
+    /// expanded stroke when they can't be merged or the mode needs them apart.
+    static func makeFillAndStrokePaths(
+        for shape: LayerTree.Shape,
+        fill: LayerTree.FillAttributes,
+        stroke: LayerTree.StrokeAttributes,
+        class symbolClass: String?,
+        ctm: LayerTree.Transform.Matrix,
+        strokeMode: StrokeMode,
+        source: [Int]
+    ) -> [SymbolPath] {
+        #if canImport(CoreGraphics)
+        if strokeMode == .merged, let merged = mergeOutlines(for: shape.path, rule: fill.rule, stroke: stroke) {
+            return [SymbolPath(class: symbolClass, path: merged.applying(matrix: ctm), source: source)]
+        }
+        #endif
+        var paths = [
+            SymbolPath(class: symbolClass, path: makeSymbolFill(shape.path, rule: fill.rule, ctm: ctm), source: source)
+        ]
+        if strokeMode != .fillOnly,
+            let strokePath = makeStrokePath(
+                for: shape,
+                stroke: stroke,
+                class: symbolClass,
+                ctm: ctm,
+                strokeMode: strokeMode,
+                source: source
+            )
+        {
+            paths.append(strokePath)
+        }
+        return paths
+    }
+
+    static func makeSymbolFill(
+        _ path: LayerTree.Path,
+        rule: LayerTree.FillRule,
+        ctm: LayerTree.Transform.Matrix
+    ) -> LayerTree.Path {
+        let path = path.applying(matrix: ctm)
+        return rule == .evenodd ? path.makeNonZero() : path
+    }
+
     static func makeFillPath(
         for shape: LayerTree.Shape,
         fill: LayerTree.FillAttributes,
         preserve: Bool
     ) -> LayerTree.Path? {
-        if preserve || (fill.fill != .none && fill.opacity > 0) {
+        if preserve || isVisible(fill) {
             return shape.path
         }
         return nil
@@ -443,18 +614,23 @@ extension SFSymbolRenderer {
     static func makeStrokePath(
         for shape: LayerTree.Shape,
         stroke: LayerTree.StrokeAttributes,
-        preserve: Bool
-    ) -> LayerTree.Path? {
-        if preserve || (stroke.color != .none && stroke.width > 0) {
-            #if canImport(CoreGraphics)
-            return expandOutlines(for: shape.path, stroke: stroke)
-            #else
-            LogSink.warning("expanding stroke outlines requires macOS.")
-            return nil
-            #endif
+        class symbolClass: String?,
+        ctm: LayerTree.Transform.Matrix,
+        strokeMode: StrokeMode,
+        source: [Int]
+    ) -> SymbolPath? {
+        #if canImport(CoreGraphics)
+        expandSolidOutlines(for: shape.path, stroke: stroke, collapsesHoles: strokeMode != .merged).map {
+            SymbolPath(
+                class: symbolClass,
+                path: $0.applying(matrix: ctm),
+                source: source
+            )
         }
-
+        #else
+        LogSink.warning("expanding stroke outlines requires macOS.")
         return nil
+        #endif
     }
 
     static func makePath(
