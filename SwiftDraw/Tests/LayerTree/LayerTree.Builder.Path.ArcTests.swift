@@ -85,7 +85,10 @@ struct LayerTreeBuilderPathArcTests {
     @Test
     func moreThanAQuarterTurnTakesTwoCurves() {
         let angle = LayerTree.Float.pi / 2 * 1.01
-        let end = LayerTree.Point(10 * cos(angle), 10 * sin(angle))
+        // typed apart: Windows' type checker gives up on the expression inline
+        let x: LayerTree.Float = 10 * cos(angle)
+        let y: LayerTree.Float = 10 * sin(angle)
+        let end = LayerTree.Point(x, y)
         let curves = makeCubic(
             from: LayerTree.Point(10, 0),
             to: end,
