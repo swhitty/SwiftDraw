@@ -29,7 +29,6 @@
 //  3. This notice may not be removed or altered from any source distribution.
 //
 
-import Foundation
 @testable import SwiftDraw
 import Testing
 
@@ -84,11 +83,8 @@ struct LayerTreeBuilderPathArcTests {
     // just over a quarter turn still needs two cubics to stay close to the arc
     @Test
     func moreThanAQuarterTurnTakesTwoCurves() {
-        let angle = LayerTree.Float.pi / 2 * 1.01
-        // typed apart: Windows' type checker gives up on the expression inline
-        let x: LayerTree.Float = 10 * cos(angle)
-        let y: LayerTree.Float = 10 * sin(angle)
-        let end = LayerTree.Point(x, y)
+        // (-1, √99) lies on the circle about 95.7° round; no cos or sin, which are ambiguous on Windows
+        let end = LayerTree.Point(-1, LayerTree.Float(99).squareRoot())
         let curves = makeCubic(
             from: LayerTree.Point(10, 0),
             to: end,
