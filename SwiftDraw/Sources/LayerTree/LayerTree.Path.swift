@@ -166,18 +166,42 @@ extension LayerTree.Path.Segment {
 
 extension Sequence where Element == LayerTree.Path.Segment {
 
-    // Determine direction by sign of calculated area
-    // https://www.101computing.net/the-shoelace-algorithm/
-    //
+    /// The way the segments wind on screen (y down), by the sign of the area their curves enclose: their end
+    /// points alone can enclose none, as in a circle of two half circles.
     var direction: LayerTree.Path.Direction {
-        var lhs: LayerTree.Float = 0
-        var rhs: LayerTree.Float = 0
-        for (current, next) in compactMap(\.location).paired(with: .nextWrappingToFirst) {
-            lhs += current.x * next.y
-            rhs += current.y * next.x
-        }
+        signedArea < 0 ? .anticlockwise : .clockwise
+    }
 
-        return (lhs - rhs) < 0 ? .anticlockwise : .clockwise
+    /// The area the segments enclose, each subpath closed with a line: positive where they wind clockwise on
+    /// screen (y down), negative the other way, summed over the subpaths. ½∮(x dy − y dx) in closed form, exact for
+    /// lines and cubics.
+    var signedArea: Double {
+        func c(_ a: LayerTree.Point, _ b: LayerTree.Point) -> Double {
+            Double(a.x) * Double(b.y) - Double(b.x) * Double(a.y)
+        }
+        var area = 0.0
+        var start = LayerTree.Point.zero
+        var current = LayerTree.Point.zero
+        for segment in self {
+            switch segment {
+            case let .move(to: p):
+                area += c(current, start) / 2
+                start = p
+                current = p
+            case let .line(to: p):
+                area += c(current, p) / 2
+                current = p
+            case let .cubic(to: p3, control1: p1, control2: p2):
+                let p0 = current
+                area += 3 / 10 * c(p0, p1) + 3 / 20 * c(p0, p2) + 1 / 20 * c(p0, p3)
+                area += 3 / 20 * c(p1, p2) + 3 / 20 * c(p1, p3) + 3 / 10 * c(p2, p3)
+                current = p3
+            case .close:
+                area += c(current, start) / 2
+                current = start
+            }
+        }
+        return area + c(current, start) / 2
     }
 }
 
