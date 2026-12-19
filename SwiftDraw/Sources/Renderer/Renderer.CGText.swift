@@ -375,7 +375,8 @@ public final class CGTextRenderer: Renderer {
         }
     }
 
-    func createOrGetPath(_ path: String) -> String {
+    /// The identifier of the path `path` declares as `placeholder`, declaring it first if it hasn't been.
+    func createOrGetPath(_ path: String, placeholder: String = "path1") -> String {
         if let identifier = paths[path] {
             return identifier
         }
@@ -383,9 +384,10 @@ public final class CGTextRenderer: Renderer {
         let idx = paths.count
         let identifier = "path".makeIdentifier(idx)
         paths[path] = identifier
+        // whole words only, so the paths it adds, such as path12, keep their names
         let newPath =
             path
-            .replacingOccurrences(of: "path1", with: identifier)
+            .replacingOccurrences(of: "\\b\(placeholder)\\b", with: identifier, options: .regularExpression)
             .split(separator: "\n")
             .map(String.init)
         lines.append(contentsOf: newPath)

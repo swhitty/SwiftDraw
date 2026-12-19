@@ -10,12 +10,15 @@ import Foundation
 
 extension CGTextRenderer {
 
+    /// One path for the shapes: several are added to one path, as `CGProvider.createPath(from:)` does.
     func createOrGetPath(_ path: [LayerTree.Shape]) -> String {
-        guard path.count == 1 else {
-            fatalError("not yet supported")
+        if path.count == 1 {
+            return createOrGetPath(renderPath(from: path[0]))
         }
-        let code = renderPath(from: path[0])
-        return createOrGetPath(code)
+        let subPaths = path.map { createOrGetPath(renderPath(from: $0)) }
+        // a placeholder no sub path can be named
+        let code = ["let combinedPath = CGMutablePath()"] + subPaths.map { "combinedPath.addPath(\($0))" }
+        return createOrGetPath(code.joined(separator: "\n"), placeholder: "combinedPath")
     }
 
     func getSimpleRect(from path: [LayerTree.Shape]) -> String? {
