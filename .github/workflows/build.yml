@@ -2,8 +2,18 @@ name: build
 
 on:
   push:
+    branches:
+      - main
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # cancel superseded PR runs, but let every push to main finish
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   xcode-27:
