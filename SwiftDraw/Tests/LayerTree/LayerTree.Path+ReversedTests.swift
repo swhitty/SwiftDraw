@@ -92,6 +92,22 @@ struct LayerTreePathReversedTests {
         )
     }
 
+    // circles of two cubics each: their endpoints enclose no area, so only their curves tell their direction
+    @Test
+    func directionFollowsTheCurves() {
+        #expect(halfCircles(radius: 10, clockwise: true).segments.direction == .clockwise)
+        #expect(halfCircles(radius: 10, clockwise: false).segments.direction == .anticlockwise)
+    }
+
+    // the hole already runs against the outline, so it stays a hole
+    @Test
+    func holeWoundAgainstItsOutlineIsKept() throws {
+        let outer = halfCircles(radius: 10, clockwise: false)
+        let hole = halfCircles(radius: 5, clockwise: true)
+        let path = LayerTree.Path(outer.segments + hole.segments).makeNonZero()
+        #expect(path.subpaths.map(\.segments.direction) == [.anticlockwise, .clockwise])
+    }
+
     @Test
     func nonZeroDirection() throws {
         let pathData = """
@@ -104,5 +120,19 @@ struct LayerTreePathReversedTests {
         #expect(
             layerPath.makeNonZero().subpaths.map(\.segments.direction) == [.anticlockwise, .clockwise, .clockwise]
         )
+    }
+
+    /// A circle about (0, 0) of two cubics, from (-radius, 0) through (radius, 0): clockwise on screen (y down)
+    /// through (0, -radius) first.
+    private func halfCircles(radius r: LayerTree.Float, clockwise: Bool) -> LayerTree.Path {
+        // a half circle's control points lie 4/3 of the radius out
+        let k = r * 4 / 3
+        let y: LayerTree.Float = clockwise ? -1 : 1
+        return LayerTree.Path([
+            .move(to: Point(-r, 0)),
+            .cubic(to: Point(r, 0), control1: Point(-r, y * k), control2: Point(r, y * k)),
+            .cubic(to: Point(-r, 0), control1: Point(r, -y * k), control2: Point(-r, -y * k)),
+            .close,
+        ])
     }
 }
