@@ -51,4 +51,49 @@ struct LayerTreeBuilderPathArcTests {
         #expect(vectorAngle(ux: 1, uy: 1, vx: -1, vy: 1).isApproximately(1.5707964, tolerance: 0.001))
         #expect(vectorAngle(ux: 1, uy: 1, vx: .nan, vy: 1).isApproximately(3.1415925, tolerance: 0.001))
     }
+
+    /// Radii and centres of the arcs that round corners and draw circles in icons.
+    static let circles: [(radius: LayerTree.Float, center: LayerTree.Point)] = [1, 1.5, 2, 2.5, 3, 4, 5, 7, 10, 12, 24]
+        .flatMap { r in
+            [LayerTree.Point(0, 0), LayerTree.Point(12, 12), LayerTree.Point(3.5, 17.25), LayerTree.Point(100, 40)]
+                .map { (r, $0) }
+        }
+
+    // Each quarter turn takes one cubic. Counted in Float, an angle a hair over a quarter turn used to take one more.
+    @Test(arguments: [(quarters: 1, large: false), (quarters: 2, large: false), (quarters: 3, large: true)])
+    func eachQuarterTurnIsOneCurve(quarters: Int, large: Bool) {
+        for (r, c) in Self.circles {
+            for sweep in [true, false] {
+                let start = LayerTree.Point(c.x + r, c.y)
+                // a quarter turn either way round ends on the y axis, a half turn on the far side
+                let end =
+                    quarters == 2
+                    ? LayerTree.Point(c.x - r, c.y)
+                    : LayerTree.Point(c.x, c.y + (sweep == (quarters == 1) ? r : -r))
+                let curves = makeCubic(from: start, to: end, large: large, sweep: sweep, rx: r, ry: r, rotation: 0)
+                #expect(curves.count == quarters, "radius \(r) at \(c), sweep \(sweep)")
+                let last = curves.last?.p ?? start
+                #expect(
+                    last.x.isApproximately(end.x, tolerance: 1e-3) && last.y.isApproximately(end.y, tolerance: 1e-3)
+                )
+            }
+        }
+    }
+
+    // just over a quarter turn still needs two cubics to stay close to the arc
+    @Test
+    func moreThanAQuarterTurnTakesTwoCurves() {
+        // (-1, √99) lies on the circle about 95.7° round; no cos or sin, which are ambiguous on Windows
+        let end = LayerTree.Point(-1, LayerTree.Float(99).squareRoot())
+        let curves = makeCubic(
+            from: LayerTree.Point(10, 0),
+            to: end,
+            large: false,
+            sweep: true,
+            rx: 10,
+            ry: 10,
+            rotation: 0
+        )
+        #expect(curves.count == 2)
+    }
 }

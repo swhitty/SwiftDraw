@@ -192,7 +192,10 @@ func makeCubic(
 
     var result = [[LayerTree.Float]]()
 
-    guard let totalSegments = Int(exactly: ceil(abs(cc.deltaT) / (LayerTree.Float.tau / 4.0))) else {
+    // One cubic per quarter turn. In Float a quarter turn can come out a hair over, which would round up to
+    // another cubic, so turns within 0.1% of a whole number of quarters take that many.
+    let quarters = abs(cc.deltaT) / (LayerTree.Float.tau / 4.0)
+    guard let totalSegments = Int(exactly: ceil(quarters - 0.001)) else {
         return []
     }
     let segments = max(totalSegments, 1)

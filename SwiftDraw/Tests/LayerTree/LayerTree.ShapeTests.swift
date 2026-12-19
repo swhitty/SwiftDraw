@@ -230,7 +230,9 @@ struct LayerTreeShapeTests {
             radii: .init(10, 10)
         )
 
-        #expect(shape.path.segments.count == 14)
+        // a move, four sides, a cubic for each corner's quarter turn and a close
+        #expect(shape.path.segments.count == 10)
+        #expect(shape.path.segments.count { if case .cubic = $0 { true } else { false } } == 4)
     }
 
     @Test
