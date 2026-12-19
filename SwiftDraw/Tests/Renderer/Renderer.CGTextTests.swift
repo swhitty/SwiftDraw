@@ -576,6 +576,29 @@ extension RendererCGTextTests {
         #expect(lines[stroke + 1] == "ctx.setLineDash(phase: 0, lengths: [])")
     }
 
+    // A clip path's children are added to one path, as CGRenderer clips to them
+    @Test func clipPathWithSeveralShapesIsCombined() throws {
+        let squares = (0..<12).map { #"<rect x="\#($0 * 8)" y="0" width="6" height="6"/>"# }.joined()
+        let svg =
+            #"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><clipPath id="c">"# + squares
+            + #"<circle cx="50" cy="50" r="20"/></clipPath><path d="M0 0 H100 V100 Z" clip-path="url(#c)"/></svg>"#
+        let code = try CGTextRenderer.render(data: Data(svg.utf8), options: .default, api: .uiKit, precision: 2)
+        let lines = code.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+
+        let added = lines.filter { $0.contains(".addPath(path") && !$0.hasPrefix("ctx.") }
+        #expect(added.count == 13)
+        let clip = try #require(added.first?.split(separator: ".").first)
+        #expect(lines.contains("let \(clip) = CGMutablePath()"))
+        #expect(lines.contains("ctx.addPath(\(clip))"))
+        #expect(lines.contains("ctx.clip()"))
+
+        // every path the combined one adds is declared before it, with its own name
+        let declared = Set(lines.compactMap { $0.firstMatch(of: /^let (path\d*) =/)?.output.1 }.map(String.init))
+        let used = added.compactMap { $0.firstMatch(of: /addPath\((path\d*)\)/)?.output.1 }.map(String.init)
+        #expect(Set(used).count == 13)
+        #expect(Set(used).isSubset(of: declared))
+    }
+
     // A stroke-only shape is the lone push/pop pair the optimizer strips, so each gradient stroke
     // branch must reset the dash itself or it leaks into the caller's context.
     @Test(
