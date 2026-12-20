@@ -316,7 +316,7 @@ private func scanUInt8(_ text: String) -> UInt8? {
     return try? scanner.scanUInt8()
 }
 
-private func scanFloat(_ text: String) -> Float? {
+private func scanFloat(_ text: String) -> DOM.Float? {
     var scanner = XMLParser.Scanner(text: text)
     return try? scanner.scanFloat()
 }
@@ -347,12 +347,12 @@ private func scanBool(_ text: String) -> Bool? {
     return try? scanner.scanBool()
 }
 
-private func scanPercentage(_ text: String) -> Float? {
+private func scanPercentage(_ text: String) -> DOM.Float? {
     var scanner = XMLParser.Scanner(text: text)
     return try? scanner.scanPercentage()
 }
 
-private func scanPercentageFloat(_ text: String) -> Float? {
+private func scanPercentageFloat(_ text: String) -> DOM.Float? {
     var scanner = XMLParser.Scanner(text: text)
     return try? scanner.scanPercentageFloat()
 }

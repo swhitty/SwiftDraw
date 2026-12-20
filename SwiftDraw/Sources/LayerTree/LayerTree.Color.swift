@@ -60,22 +60,22 @@ extension LayerTree.Color {
             let rgbi = c.rgbi
             return LayerTree.Color(rgbi.0, rgbi.1, rgbi.2)
         case let .rgbi(r, g, b, a):
-            return LayerTree.Color(r, g, b, Float(a))
+            return LayerTree.Color(r, g, b, a)
         case let .hex(r, g, b):
             return LayerTree.Color(r, g, b)
         case let .rgbf(r, g, b, a):
             return .rgba(
-                r: Float(r),
-                g: Float(g),
-                b: Float(b),
-                a: Float(a),
+                r: r,
+                g: g,
+                b: b,
+                a: a,
                 space: .srgb
             )
         case let .p3(r, g, b):
             return .rgba(
-                r: Float(r),
-                g: Float(g),
-                b: Float(b),
+                r: r,
+                g: g,
+                b: b,
                 a: 1.0,
                 space: .p3
             )
@@ -84,9 +84,9 @@ extension LayerTree.Color {
 
     init(_ r: UInt8, _ g: UInt8, _ b: UInt8) {
         self = .rgba(
-            r: Float(r) / 255.0,
-            g: Float(g) / 255.0,
-            b: Float(b) / 255.0,
+            r: LayerTree.Float(r) / 255.0,
+            g: LayerTree.Float(g) / 255.0,
+            b: LayerTree.Float(b) / 255.0,
             a: 1.0,
             space: .srgb
         )
@@ -94,9 +94,9 @@ extension LayerTree.Color {
 
     init(_ r: UInt8, _ g: UInt8, _ b: UInt8, _ a: DOM.Float) {
         self = .rgba(
-            r: Float(r) / 255.0,
-            g: Float(g) / 255.0,
-            b: Float(b) / 255.0,
+            r: LayerTree.Float(r) / 255.0,
+            g: LayerTree.Float(g) / 255.0,
+            b: LayerTree.Float(b) / 255.0,
             a: a,
             space: .srgb
         )
@@ -113,7 +113,7 @@ extension LayerTree.Color {
         }
     }
 
-    func withAlpha(_ alpha: Float) -> LayerTree.Color {
+    func withAlpha(_ alpha: LayerTree.Float) -> LayerTree.Color {
         switch self {
         case .none:
             return .none
@@ -141,7 +141,7 @@ extension LayerTree.Color {
         }
     }
 
-    func withMultiplyingAlpha(_ alpha: Float) -> LayerTree.Color {
+    func withMultiplyingAlpha(_ alpha: LayerTree.Float) -> LayerTree.Color {
         switch self {
         case .none:
             return .none

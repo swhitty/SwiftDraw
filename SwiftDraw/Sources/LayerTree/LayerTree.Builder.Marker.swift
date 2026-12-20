@@ -391,7 +391,7 @@ extension LayerTree.Builder {
         func degrees(_ p: LayerTree.Point) -> LayerTree.Float {
             // in Double: a reversal (0° then 180°) must stay exactly on the 180° wrap
             // threshold below, and Float atan2 rounds across it differently per platform
-            LayerTree.Float(atan2(Double(p.y), Double(p.x)) * 180 / .pi)
+            atan2(p.y, p.x) * 180 / .pi
         }
         switch (incoming.map(degrees), outgoing.map(degrees)) {
         case (var a?, let b?):

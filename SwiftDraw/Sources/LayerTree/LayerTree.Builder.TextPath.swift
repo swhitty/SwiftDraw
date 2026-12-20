@@ -61,9 +61,9 @@ extension LayerTree.Builder {
     static func makeStartOffset(_ offset: DOM.TextPath.Offset?, pathLength: LayerTree.Float) -> LayerTree.Float {
         switch offset {
         case .length(let length):
-            return LayerTree.Float(length)
+            return length
         case .percentage(let percent):
-            return LayerTree.Float(percent) / 100 * pathLength
+            return percent / 100 * pathLength
         case nil:
             return 0
         }
@@ -150,30 +150,30 @@ extension LayerTree.Builder {
         // the anchor of the text chunk is that of the <textPath>
         let start =
             Self.makeStartOffset(textPath.startOffset, pathLength: measure.length)
-            + Self.makeXOffset(width: Double(width), anchor: pathState.textAnchor)
+            + Self.makeXOffset(width: width, anchor: pathState.textAnchor)
         let side = textPath.side ?? .left
 
         let layer = LayerTree.Layer()
         for run in runs where run.state.visibility == .visible {
             let outlines = CGMutablePath()
             for glyph in run.glyphs {
-                let midpoint = start + LayerTree.Float(run.x + glyph.x + glyph.advance / 2)
+                let midpoint = start + (run.x + glyph.x + glyph.advance / 2)
                 guard
                     let m = Self.makeGlyphTransform(
                         midpoint: midpoint,
-                        advance: LayerTree.Float(glyph.advance),
+                        advance: glyph.advance,
                         dy: run.dy,
                         along: measure,
                         side: side
                     )
                 else { continue }
                 let transform = CGAffineTransform(
-                    a: CGFloat(m.a),
-                    b: CGFloat(m.b),
-                    c: CGFloat(m.c),
-                    d: CGFloat(m.d),
-                    tx: CGFloat(m.tx),
-                    ty: CGFloat(m.ty)
+                    a: m.a,
+                    b: m.b,
+                    c: m.c,
+                    d: m.d,
+                    tx: m.tx,
+                    ty: m.ty
                 )
                 outlines.addPath(glyph.path, transform: transform)
             }

@@ -237,16 +237,16 @@ extension SFSymbolRenderer {
         }
 
         let insets = getInsets(for: variant)
-        let width = LayerTree.Float(svg.width)
-        let height = LayerTree.Float(svg.height)
+        let width = svg.width
+        let height = svg.height
 
         // auto sizes the content to fit within the default margins and between the baseline and cap height
         let autoScale = Self.makeFiniteScale(
             min(destination.width / content.width, destination.height / content.height)
         )
         let autoHeight = destination.height / autoScale
-        let top = insets.top.map { LayerTree.Float($0) } ?? (content.midY - autoHeight / 2)
-        let bottom = insets.bottom.map { LayerTree.Float($0) } ?? (height - content.midY - autoHeight / 2)
+        let top = insets.top ?? (content.midY - autoHeight / 2)
+        let bottom = insets.bottom ?? (height - content.midY - autoHeight / 2)
         let boundsHeight = height - top - bottom
         guard boundsHeight > 0 else {
             throw Error("Invalid insets")
@@ -254,18 +254,18 @@ extension SFSymbolRenderer {
 
         // the padding is in template units, so it is converted at the scale the content is drawn
         let padding = Self.autoMarginPadding * boundsHeight / destination.height
-        let left = insets.left.map { LayerTree.Float($0) } ?? (content.minX - padding)
-        let right = insets.right.map { LayerTree.Float($0) } ?? (width - content.maxX - padding)
+        let left = insets.left ?? (content.minX - padding)
+        let right = insets.right ?? (width - content.maxX - padding)
         let boundsWidth = width - left - right
         guard boundsWidth > 0 else {
             throw Error("Invalid insets")
         }
 
         Self.printInsets(
-            top: Double(top),
-            left: Double(left),
-            bottom: Double(bottom),
-            right: Double(right),
+            top: top,
+            left: left,
+            bottom: bottom,
+            right: right,
             variant: variant
         )
         return LayerTree.Rect(x: left, y: top, width: boundsWidth, height: boundsHeight)
@@ -274,22 +274,22 @@ extension SFSymbolRenderer {
     /// Alignment from SwiftDraw 0.22 and earlier, with the `--legacy` option.
     func makeLegacyBounds(svg: DOM.SVG, auto: LayerTree.Rect, for variant: Variant) throws -> LayerTree.Rect {
         let insets = getInsets(for: variant)
-        let width = LayerTree.Float(svg.width)
-        let height = LayerTree.Float(svg.height)
-        let top = insets.top ?? Double(auto.minY)
-        let left = insets.left ?? Double(auto.minX)
-        let bottom = insets.bottom ?? Double(height - auto.maxY)
-        let right = insets.right ?? Double(width - auto.maxX)
+        let width = svg.width
+        let height = svg.height
+        let top = insets.top ?? auto.minY
+        let left = insets.left ?? auto.minX
+        let bottom = insets.bottom ?? (height - auto.maxY)
+        let right = insets.right ?? (width - auto.maxX)
 
         Self.printInsets(top: top, left: left, bottom: bottom, right: right, variant: variant)
         guard !insets.isEmpty else {
             return auto
         }
         let bounds = LayerTree.Rect(
-            x: LayerTree.Float(left),
-            y: LayerTree.Float(top),
-            width: width - LayerTree.Float(left + right),
-            height: height - LayerTree.Float(top + bottom)
+            x: left,
+            y: top,
+            width: width - (left + right),
+            height: height - (top + bottom)
         )
         guard bounds.width > 0 && bounds.height > 0 else {
             throw Error("Invalid insets")
@@ -1080,7 +1080,7 @@ extension SFSymbolRenderer.SizeCategory {
         }
     }
 
-    var yOffset: Float {
+    var yOffset: DOM.Float {
         switch self {
         case .small:
             return 0

@@ -70,7 +70,7 @@ struct LayerTreePathMeasureTests {
                 .close
             )
         )
-        #expect(abs(measure.length - (20 + Float(200).squareRoot())) < 0.0001)
+        #expect(abs(measure.length - (20 + LayerTree.Float(200).squareRoot())) < 0.0001)
     }
 
     @Test
@@ -85,11 +85,11 @@ struct LayerTreePathMeasureTests {
             (0, Point(0, 0), 0),
             (5, Point(5, 0), 0),
             (10, Point(10, 0), 0),
-            (15, Point(10, 5), Float.pi / 2),
-            (20, Point(10, 10), Float.pi / 2),
-        ] as [(Float, Point, Float)]
+            (15, Point(10, 5), LayerTree.Float.pi / 2),
+            (20, Point(10, 10), LayerTree.Float.pi / 2),
+        ] as [(LayerTree.Float, Point, LayerTree.Float)]
     )
-    func positionAndAngle(distance: Float, point: Point, angle: Float) throws {
+    func positionAndAngle(distance: LayerTree.Float, point: Point, angle: LayerTree.Float) throws {
         let measure = LayerTree.Path.Measure(
             path(.move(to: Point(0, 0)), .line(to: Point(10, 0)), .line(to: Point(10, 10)))
         )
@@ -98,8 +98,8 @@ struct LayerTreePathMeasureTests {
         #expect(abs(position.angle - angle) < 0.0001)
     }
 
-    @Test(arguments: [-0.1, 20.1] as [Float])
-    func positionOffTheEndsIsNil(distance: Float) {
+    @Test(arguments: [-0.1, 20.1] as [LayerTree.Float])
+    func positionOffTheEndsIsNil(distance: LayerTree.Float) {
         let measure = LayerTree.Path.Measure(
             path(.move(to: Point(0, 0)), .line(to: Point(10, 0)), .line(to: Point(10, 10)))
         )
@@ -142,9 +142,9 @@ struct LayerTreeTextPathTests {
             (.length(-10), -10),
             (.percentage(50), 100),
             (.percentage(12.5), 25),
-        ] as [(DOM.TextPath.Offset?, Float)]
+        ] as [(DOM.TextPath.Offset?, LayerTree.Float)]
     )
-    func startOffset(offset: DOM.TextPath.Offset?, expected: Float) {
+    func startOffset(offset: DOM.TextPath.Offset?, expected: LayerTree.Float) {
         #expect(Builder.makeStartOffset(offset, pathLength: 200) == expected)
     }
 
@@ -167,8 +167,8 @@ struct LayerTreeTextPathTests {
         #expect(approx(m.transform(point: Point(10, 0)), Point(0, 55)))
     }
 
-    @Test(arguments: [-0.5, 100.5] as [Float])
-    func glyphOffTheEndOfThePathIsNotPlaced(midpoint: Float) {
+    @Test(arguments: [-0.5, 100.5] as [LayerTree.Float])
+    func glyphOffTheEndOfThePathIsNotPlaced(midpoint: LayerTree.Float) {
         #expect(Builder.makeGlyphTransform(midpoint: midpoint, advance: 10, along: line) == nil)
         #expect(Builder.makeGlyphTransform(midpoint: midpoint, advance: 10, along: line, side: .right) == nil)
     }

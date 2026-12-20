@@ -177,7 +177,7 @@ extension Sequence where Element == LayerTree.Path.Segment {
     /// lines and cubics.
     var signedArea: Double {
         func c(_ a: LayerTree.Point, _ b: LayerTree.Point) -> Double {
-            Double(a.x) * Double(b.y) - Double(b.x) * Double(a.y)
+            a.x * b.y - b.x * a.y
         }
         var area = 0.0
         var start = LayerTree.Point.zero

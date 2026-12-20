@@ -99,9 +99,15 @@ extension SRGBColorSpaceTests {
     @Test
     func extendedGrayMatchesSRGBPixels() throws {
         for white in stride(from: CGFloat(0), through: 1, by: 0.05) {
-            let gray = CGProvider().createColor(from: .gray(white: Float(white), a: 1))
+            let gray = CGProvider().createColor(from: .gray(white: LayerTree.Float(white), a: 1))
             let srgb = CGProvider().createColor(
-                from: .rgba(r: Float(white), g: Float(white), b: Float(white), a: 1, space: .srgb)
+                from: .rgba(
+                    r: LayerTree.Float(white),
+                    g: LayerTree.Float(white),
+                    b: LayerTree.Float(white),
+                    a: 1,
+                    space: .srgb
+                )
             )
             #expect(try pixel(filling: gray) == pixel(filling: srgb))
         }

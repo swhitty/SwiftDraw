@@ -112,10 +112,10 @@ extension XMLParser {
         }
         func component(_ text: Substring) throws -> Component {
             if text.hasSuffix("%"), let v = Double(text.dropLast()), v.isFinite {
-                return .percentage(DOM.Float(min(max(v, 0), 100) / 100))
+                return .percentage(min(max(v, 0), 100) / 100)
             }
             guard let v = Double(text), v.isFinite else { throw Error.invalid }
-            return .number(DOM.Float(v))
+            return .number(v)
         }
 
         var alpha: DOM.Float = 1

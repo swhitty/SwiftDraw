@@ -177,9 +177,9 @@ extension LayerTree.Builder {
                 glyphs.append(
                     ShapedGlyph(
                         glyph: UInt16(ids[i]),
-                        x: LayerTree.Float(positions[i].x + boldAdvance),
-                        y: LayerTree.Float(positions[i].y),
-                        advance: LayerTree.Float(advances[i].width + boldOffset),
+                        x: positions[i].x + boldAdvance,
+                        y: positions[i].y,
+                        advance: advances[i].width + boldOffset,
                         index: indices[i]
                     )
                 )

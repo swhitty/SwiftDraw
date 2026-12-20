@@ -89,7 +89,9 @@ extension SFSymbolRenderer {
             }
             let inside = makeStrokeInterior(of: subpath, width: stroke.width)
             for contour in contours {
-                if contour.isNegligible(strokeWidth: stroke.width) || contour.isHiddenHole(in: inside, strokeWidth: stroke.width) {
+                if contour.isNegligible(strokeWidth: stroke.width)
+                    || contour.isHiddenHole(in: inside, strokeWidth: stroke.width)
+                {
                     segments += collapsesHoles ? contour.collapsed.segments : []
                 } else {
                     segments += contour.segments

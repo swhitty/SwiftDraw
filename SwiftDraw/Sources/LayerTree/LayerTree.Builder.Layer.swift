@@ -241,8 +241,8 @@ extension LayerTree.Builder {
         return LayerTree.Rect(
             x: symbol.refX ?? 0,
             y: symbol.refY ?? 0,
-            width: LayerTree.Float(width) / fit.sx,
-            height: LayerTree.Float(height) / fit.sy
+            width: width / fit.sx,
+            height: height / fit.sy
         )
     }
 
@@ -271,10 +271,10 @@ extension LayerTree.Builder {
             throw LayerTree.Error.invalid("Cannot decode image")
         }
 
-        im.origin.x = LayerTree.Float(image.x ?? 0)
-        im.origin.y = LayerTree.Float(image.y ?? 0)
-        im.width = image.width.map { LayerTree.Float($0) }
-        im.height = image.height.map { LayerTree.Float($0) }
+        im.origin.x = image.x ?? 0
+        im.origin.y = image.y ?? 0
+        im.width = image.width
+        im.height = image.height
         im.preserveAspectRatio = image.preserveAspectRatio ?? .default
 
         return .image(im)

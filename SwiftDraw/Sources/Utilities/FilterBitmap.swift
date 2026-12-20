@@ -72,7 +72,7 @@ extension LayerTree.FilterLayer {
         // user space to the pixel space of the bitmaps: x right, y down, pixel centres at +0.5
         var transform: LayerTree.Transform.Matrix
         // blurs a bitmap in place by standard deviations in pixels along x and y
-        var blur: (inout FilterBitmap, Float, Float) -> Void
+        var blur: (inout FilterBitmap, LayerTree.Float, LayerTree.Float) -> Void
         // straight (non-premultiplied) RGBA of a colour in the encoding of the bitmaps
         var color: (LayerTree.Color) -> SIMD4<Float> = FilterBitmap.components(of:)
         // the pixels an feImage primitive (by index) draws, rasterized through `transform` at the size of the
@@ -274,7 +274,7 @@ extension LayerTree.FilterLayer.Environment {
     // pixel space is M·diag(x², y²)·Mᵀ. When that is diagonal (scale, 90° rotations or an isotropic blur under
     // rotation) the blur is along the pixel axes. Otherwise it is split into a blur along one pixel axis and
     // one along a sheared direction, which is the same covariance (resvg and WebKit blur in user space).
-    func gaussianBlur(_ bitmap: inout FilterBitmap, stdDeviation x: Float, stdDeviationY y: Float) {
+    func gaussianBlur(_ bitmap: inout FilterBitmap, stdDeviation x: LayerTree.Float, stdDeviationY y: LayerTree.Float) {
         guard let shear = transform.blurShear(x, y) else {
             let deviation = transform.deviation(x, y)
             blur(&bitmap, deviation.x, deviation.y)
@@ -297,7 +297,7 @@ extension LayerTree.FilterLayer.Environment {
 extension LayerTree.Transform.Matrix {
 
     // stdDeviation along the pixel axes: the square roots of the diagonal of the pixel space covariance
-    func deviation(_ x: Float, _ y: Float) -> (x: Float, y: Float) {
+    func deviation(_ x: LayerTree.Float, _ y: LayerTree.Float) -> (x: LayerTree.Float, y: LayerTree.Float) {
         let dx = (a * x).hypot(c * y)
         let dy = (b * x).hypot(d * y)
         return (dx.isFinite ? dx : 0, dy.isFinite ? dy : 0)
@@ -306,7 +306,10 @@ extension LayerTree.Transform.Matrix {
     // A blur that is not along the pixel axes, as covariance Σ = [[p, q], [q, r]] = α·eₓeₓᵀ + β·v·vᵀ with
     // v = (slope, 1): a blur of √α across (along x) then of √β along v. The axis with the larger variance
     // takes the shear so |slope| ≤ 1; when that is x the bitmap is transposed first. nil when Σ is diagonal.
-    func blurShear(_ x: Float, _ y: Float) -> (across: Float, along: Float, slope: Float, isTransposed: Bool)? {
+    func blurShear(
+        _ x: LayerTree.Float,
+        _ y: LayerTree.Float
+    ) -> (across: LayerTree.Float, along: LayerTree.Float, slope: LayerTree.Float, isTransposed: Bool)? {
         let vx = x * x
         let vy = y * y
         var p = a * a * vx + c * c * vy
@@ -328,8 +331,8 @@ extension LayerTree.Transform.Matrix {
     // Filter Effects 1 §9.17: a radius in user units as whole pixels along the pixel axes (the extent of the
     // rectangle, as for a blur), rounded down
     // as WebKit and Chrome do, and at most a million (beyond the bitmap, every window is the whole row)
-    func pixelRadius(_ x: Float, _ y: Float) -> (x: Int, y: Int) {
-        func whole(_ value: Float) -> Int {
+    func pixelRadius(_ x: LayerTree.Float, _ y: LayerTree.Float) -> (x: Int, y: Int) {
+        func whole(_ value: LayerTree.Float) -> Int {
             // a little tolerance so 10 × 1.5 is 15, not 14.999…; an overflow is the largest radius
             let value = (value + 0.001).rounded(.down)
             guard value >= 1 else { return 0 }
@@ -338,7 +341,7 @@ extension LayerTree.Transform.Matrix {
         return (whole((a * x).hypot(c * y)), whole((b * x).hypot(d * y)))
     }
 
-    func vector(_ x: Float, _ y: Float) -> (x: Float, y: Float) {
+    func vector(_ x: LayerTree.Float, _ y: LayerTree.Float) -> (x: LayerTree.Float, y: LayerTree.Float) {
         let vx = a * x + c * y
         let vy = b * x + d * y
         return (vx.isFinite ? vx : 0, vy.isFinite ? vy : 0)
@@ -358,8 +361,8 @@ extension LayerTree.Transform.Matrix {
     }
 }
 
-private extension Float {
-    func hypot(_ other: Float) -> Float {
+private extension LayerTree.Float {
+    func hypot(_ other: LayerTree.Float) -> LayerTree.Float {
         (self * self + other * other).squareRoot()
     }
 }
@@ -386,25 +389,25 @@ extension FilterBitmap {
     }
 
     // How far rows are shifted right so that the line x = x₀ + slope·y becomes a column: never negative
-    static func shearOrigin(slope: Float, height: Int) -> Float {
-        max(0, slope * Float(max(height - 1, 0)))
+    static func shearOrigin(slope: LayerTree.Float, height: Int) -> LayerTree.Float {
+        max(0, slope * LayerTree.Float(max(height - 1, 0)))
     }
 
     // Each row shifted so that a line of the slope (x = x₀ + slope·y) becomes vertical, widened to keep it all
-    func shearingRows(by slope: Float) -> FilterBitmap {
+    func shearingRows(by slope: LayerTree.Float) -> FilterBitmap {
         let origin = Self.shearOrigin(slope: slope, height: height)
-        let extra = Int((abs(slope) * Float(max(height - 1, 0))).rounded(.up)) + 1
-        return shiftingRows(width: width + extra) { y in origin - slope * Float(y) }
+        let extra = Int((abs(slope) * LayerTree.Float(max(height - 1, 0))).rounded(.up)) + 1
+        return shiftingRows(width: width + extra) { y in origin - slope * LayerTree.Float(y) }
     }
 
     // The inverse of shearingRows, back to the original width
-    func unshearingRows(by slope: Float, width: Int) -> FilterBitmap {
+    func unshearingRows(by slope: LayerTree.Float, width: Int) -> FilterBitmap {
         let origin = Self.shearOrigin(slope: slope, height: height)
-        return shiftingRows(width: width) { y in slope * Float(y) - origin }
+        return shiftingRows(width: width) { y in slope * LayerTree.Float(y) - origin }
     }
 
     // Each row y moved right by shift(y) pixels into a bitmap of the width, interpolated linearly
-    func shiftingRows(width newWidth: Int, by shift: (Int) -> Float) -> FilterBitmap {
+    func shiftingRows(width newWidth: Int, by shift: (Int) -> LayerTree.Float) -> FilterBitmap {
         var result = FilterBitmap(width: newWidth, height: height)
         let width = width
         pixels.withUnsafeBytes { src in
@@ -413,7 +416,7 @@ extension FilterBitmap {
                     let offset = shift(y)
                     let whole = Int(offset.rounded(.down))
                     // 8-bit fixed point weight of the source pixel before
-                    let w = Int(((offset - Float(whole)) * 256).rounded())
+                    let w = Int(((offset - LayerTree.Float(whole)) * 256).rounded())
                     let row = y * width * 4
                     let out = y * newWidth * 4
                     for x in 0..<newWidth {
@@ -491,18 +494,18 @@ extension FilterBitmap {
 
     // Filter Effects 1 §9.18: shifted by a vector in pixels; uncovered pixels are transparent black and
     // fractional offsets are interpolated bilinearly.
-    static func offset(_ source: FilterBitmap, dx: Float, dy: Float) -> FilterBitmap {
+    static func offset(_ source: FilterBitmap, dx: LayerTree.Float, dy: LayerTree.Float) -> FilterBitmap {
         let width = source.width
         let height = source.height
         // offsets beyond the bitmap leave nothing
-        guard abs(dx) < Float(width), abs(dy) < Float(height) else {
+        guard abs(dx) < LayerTree.Float(width), abs(dy) < LayerTree.Float(height) else {
             return FilterBitmap(width: width, height: height)
         }
 
         let ix = Int(dx.rounded(.down))
         let iy = Int(dy.rounded(.down))
-        var fx = dx - Float(ix)
-        var fy = dy - Float(iy)
+        var fx = dx - LayerTree.Float(ix)
+        var fy = dy - LayerTree.Float(iy)
         // within a thousandth of a pixel the offset is whole: copy exactly
         if fx < 0.001 { fx = 0 }
         if fy < 0.001 { fy = 0 }
@@ -649,9 +652,9 @@ extension FilterBitmap {
     }
 
     // Filter Effects 1 §9.6: on non-premultiplied values, clamped to 0...1
-    static func colorMatrix(_ source: FilterBitmap, matrix: [Float], linear: Bool) -> FilterBitmap {
+    static func colorMatrix(_ source: FilterBitmap, matrix: [LayerTree.Float], linear: Bool) -> FilterBitmap {
         guard matrix.count == 20 else { return source }
-        return matrix.withUnsafeBufferPointer { m in
+        return matrix.map(Float.init).withUnsafeBufferPointer { m in
             map(source, linear: linear, .matrix(m.baseAddress!))
         }
     }
@@ -669,8 +672,8 @@ extension FilterBitmap {
         var table = [Float](repeating: 0, count: 4 * (transferSegments + 1))
         for (channel, function) in functions.enumerated() {
             for index in 0...transferSegments {
-                table[channel * (transferSegments + 1) + index] = function.evaluate(
-                    Float(index) / Float(transferSegments)
+                table[channel * (transferSegments + 1) + index] = Float(
+                    function.evaluate(DOM.Float(index) / DOM.Float(transferSegments))
                 )
             }
         }
@@ -837,12 +840,21 @@ extension FilterBitmap {
             let xs = corners.map(\.x)
             let ys = corners.map(\.y)
             // whole columns and rows with their centre inside
-            let minX = Swift.max(0, Swift.min(width, Int((xs.min()! - 0.5).rounded(.up).clamped(-1, Float(width)))))
-            let maxX = Swift.max(minX, Swift.min(width, Int((xs.max()! - 0.5).rounded(.up).clamped(-1, Float(width)))))
-            let minY = Swift.max(0, Swift.min(height, Int((ys.min()! - 0.5).rounded(.up).clamped(-1, Float(height)))))
+            let minX = Swift.max(
+                0,
+                Swift.min(width, Int((xs.min()! - 0.5).rounded(.up).clamped(-1, LayerTree.Float(width))))
+            )
+            let maxX = Swift.max(
+                minX,
+                Swift.min(width, Int((xs.max()! - 0.5).rounded(.up).clamped(-1, LayerTree.Float(width))))
+            )
+            let minY = Swift.max(
+                0,
+                Swift.min(height, Int((ys.min()! - 0.5).rounded(.up).clamped(-1, LayerTree.Float(height))))
+            )
             let maxY = Swift.max(
                 minY,
-                Swift.min(height, Int((ys.max()! - 0.5).rounded(.up).clamped(-1, Float(height))))
+                Swift.min(height, Int((ys.max()! - 0.5).rounded(.up).clamped(-1, LayerTree.Float(height))))
             )
             guard minX > 0 || minY > 0 || maxX < width || maxY < height else { return }
             let w = width
@@ -873,7 +885,9 @@ extension FilterBitmap {
         pixels.withUnsafeMutableBufferPointer { dst in
             for y in 0..<h {
                 for x in 0..<w {
-                    let p = inverse.transform(point: LayerTree.Point(Float(x) + 0.5, Float(y) + 0.5))
+                    let p = inverse.transform(
+                        point: LayerTree.Point(LayerTree.Float(x) + 0.5, LayerTree.Float(y) + 0.5)
+                    )
                     guard p.x < rect.minX || p.x >= rect.maxX || p.y < rect.minY || p.y >= rect.maxY else { continue }
                     let i = (y * w + x) * 4
                     dst[i] = 0
@@ -891,9 +905,9 @@ extension FilterBitmap {
         case .none:
             return .zero
         case let .rgba(r: r, g: g, b: b, a: a, space: _):
-            return SIMD4(r, g, b, a)
+            return SIMD4(Float(r), Float(g), Float(b), Float(a))
         case let .gray(white: white, a: a):
-            return SIMD4(white, white, white, a)
+            return SIMD4(Float(white), Float(white), Float(white), Float(a))
         }
     }
 }
@@ -1254,25 +1268,25 @@ extension DOM.Filter.TransferFunction {
 
     // Filter Effects 1 §9.7: the function at a non-premultiplied value 0...1, clamped to 0...1.
     // A table of one value is that value everywhere.
-    func evaluate(_ c: Float) -> Float {
-        let value: Float
+    func evaluate(_ c: DOM.Float) -> DOM.Float {
+        let value: DOM.Float
         switch self {
         case .identity:
             value = c
         case .table(let v):
             guard !v.isEmpty else { return c }
             guard v.count > 1 else { value = v[0]; break }
-            let n = Float(v.count - 1)
+            let n = DOM.Float(v.count - 1)
             let k = Swift.min(Int(c * n), v.count - 2)
-            value = v[k] + (c * n - Float(k)) * (v[k + 1] - v[k])
+            value = v[k] + (c * n - DOM.Float(k)) * (v[k + 1] - v[k])
         case .discrete(let v):
             guard !v.isEmpty else { return c }
-            let k = Swift.min(Int(c * Float(v.count)), v.count - 1)
+            let k = Swift.min(Int(c * DOM.Float(v.count)), v.count - 1)
             value = v[k]
         case let .linear(slope: slope, intercept: intercept):
             value = slope * c + intercept
         case let .gamma(amplitude: amplitude, exponent: exponent, offset: offset):
-            value = amplitude * Float(pow(Double(c), Double(exponent))) + offset
+            value = amplitude * pow(c, exponent) + offset
         }
         // NaN as 0
         guard value == value else { return 0 }
@@ -1280,8 +1294,8 @@ extension DOM.Filter.TransferFunction {
     }
 }
 
-private extension Float {
-    func clamped(_ lower: Float, _ upper: Float) -> Float {
+private extension LayerTree.Float {
+    func clamped(_ lower: LayerTree.Float, _ upper: LayerTree.Float) -> LayerTree.Float {
         guard !isNaN else { return lower }
         return Swift.max(lower, Swift.min(upper, self))
     }

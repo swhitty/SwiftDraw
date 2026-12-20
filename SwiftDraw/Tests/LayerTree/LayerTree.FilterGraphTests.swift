@@ -223,7 +223,7 @@ struct LayerTreeFilterGraphTests {
 
         #expect(
             filter.effects == [
-                .flood(.rgba(r: 0, g: Float(128) / 255, b: 0, a: 1, space: .srgb)),
+                .flood(.rgba(r: 0, g: LayerTree.Float(128) / 255, b: 0, a: 1, space: .srgb)),
                 .composite(.in),
             ]
         )

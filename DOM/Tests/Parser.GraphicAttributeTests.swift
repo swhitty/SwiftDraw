@@ -76,7 +76,7 @@ struct ParserGraphicAttributeTests {
         #expect(parsed.display == DOM.DisplayMode.none)
         #expect(parsed.stroke == .color(.keyword(.green)))
         #expect(parsed.strokeWidth == 15)
-        #expect(parsed.strokeOpacity == 0.756)
+        #expect(try #require(parsed.strokeOpacity).isApproximately(0.756, tolerance: 1e-9))
         #expect(parsed.strokeLineCap == .butt)
         #expect(parsed.strokeLineJoin == .miter)
         #expect(parsed.strokeDashArray == [.absolute(1), .absolute(5), .absolute(10)])

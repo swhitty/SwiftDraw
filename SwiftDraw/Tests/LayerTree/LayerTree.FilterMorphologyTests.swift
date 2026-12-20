@@ -83,12 +83,12 @@ struct LayerTreeFilterMorphologyTests {
     // simple-case: a radius of 10 erodes 10 units from each edge of the rect at 20...180
     @Test(
         arguments: [
-            (Float(1), [(29, 0), (30, 255), (169, 255), (170, 0)]),
+            (LayerTree.Float(1), [(29, 0), (30, 255), (169, 255), (170, 0)]),
             // at 1.5x, as resvg renders the test: 15 pixels
             (1.5, [(44, 0), (45, 255), (254, 255), (255, 0)]),
-        ] as [(Float, [(Int, UInt8)])]
+        ] as [(LayerTree.Float, [(Int, UInt8)])]
     )
-    func erodesFromEachEdge(scale: Float, alphas: [(Int, UInt8)]) throws {
+    func erodesFromEachEdge(scale: LayerTree.Float, alphas: [(Int, UInt8)]) throws {
         let layer = try makeFilterLayer(#"<feMorphology radius="10"/>"#)
         let size = Int(200 * scale)
         var source = FilterBitmap(width: size, height: 1)

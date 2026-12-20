@@ -56,7 +56,7 @@ extension XML.Formatter {
             element.attributes["xmlns:xlink"] = "http://www.w3.org/1999/xlink"
             element.attributes["viewBox"] = makeViewBox(svg.viewBox)
 
-            if svg.viewBox != .init(x: 0, y: 0, width: DOM.Coordinate(svg.width), height: DOM.Coordinate(svg.height)) {
+            if svg.viewBox != .init(x: 0, y: 0, width: svg.width, height: svg.height) {
                 element.attributes["width"] = formatter.format(svg.width)
                 element.attributes["height"] = formatter.format(svg.height)
             }

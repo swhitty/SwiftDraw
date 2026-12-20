@@ -40,14 +40,14 @@ struct LayerTreeTransformTests {
     func skewXMatrix() {
         let angle = LayerTree.Float.pi / 4
         let transform = Transform.skewX(angle: angle)
-        #expect(transform.toMatrix() == Matrix(a: 1, b: 0, c: LayerTree.Float.tanf(angle), d: 1, tx: 0, ty: 0))
+        #expect(transform.toMatrix() == Matrix(a: 1, b: 0, c: tan(angle), d: 1, tx: 0, ty: 0))
     }
 
     @Test
     func skewYMatrix() {
         let angle = LayerTree.Float.pi / 4
         let transform = Transform.skewY(angle: angle)
-        #expect(transform.toMatrix() == Matrix(a: 1, b: LayerTree.Float.tanf(angle), c: 0, d: 1, tx: 0, ty: 0))
+        #expect(transform.toMatrix() == Matrix(a: 1, b: tan(angle), c: 0, d: 1, tx: 0, ty: 0))
     }
 
     @Test
@@ -106,7 +106,7 @@ struct LayerTreeTransformTests {
         let rotate = DOM.Transform.rotate(angle: 10)
         let transform = LayerTree.Builder.createTransform(for: rotate)
 
-        let radians = 10 * Float.pi / 180.0
+        let radians = 10 * LayerTree.Float.pi / 180.0
         #expect(transform == [.rotate(radians: radians)])
     }
 
@@ -115,7 +115,7 @@ struct LayerTreeTransformTests {
         let rotate = DOM.Transform.rotatePoint(angle: 10, cx: 20, cy: 30)
         let transform = LayerTree.Builder.createTransform(for: rotate)
 
-        let radians = 10 * Float.pi / 180.0
+        let radians = 10 * LayerTree.Float.pi / 180.0
         #expect(
             transform == [
                 .translate(tx: 20, ty: 30),
@@ -130,7 +130,7 @@ struct LayerTreeTransformTests {
         let skew = DOM.Transform.skewX(angle: 10)
         let transform = LayerTree.Builder.createTransform(for: skew)
 
-        let radians = 10 * Float.pi / 180.0
+        let radians = 10 * LayerTree.Float.pi / 180.0
         #expect(transform == [.skewX(angle: radians)])
     }
 
@@ -139,7 +139,7 @@ struct LayerTreeTransformTests {
         let skew = DOM.Transform.skewY(angle: 10)
         let transform = LayerTree.Builder.createTransform(for: skew)
 
-        let radians = 10 * Float.pi / 180.0
+        let radians = 10 * LayerTree.Float.pi / 180.0
         #expect(transform == [.skewY(angle: radians)])
     }
 

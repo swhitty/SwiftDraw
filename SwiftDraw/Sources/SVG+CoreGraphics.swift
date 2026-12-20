@@ -327,8 +327,8 @@ private extension SVG.Insets {
 
 private extension LayerTree.Size {
     init(_ size: CGSize) {
-        self.width = LayerTree.Float(size.width)
-        self.height = LayerTree.Float(size.height)
+        self.width = size.width
+        self.height = size.height
     }
 }
 

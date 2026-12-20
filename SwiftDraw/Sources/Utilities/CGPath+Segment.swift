@@ -130,8 +130,8 @@ extension CGPath {
 private extension LayerTree.Point {
     init(_ p: CGPoint) {
         self.init(
-            LayerTree.Float(p.x),
-            LayerTree.Float((p.y))
+            p.x,
+            p.y
         )
     }
 }
@@ -224,7 +224,7 @@ extension String {
     /// The width of the text, including the advance synthesized bold adds to each glyph
     func toWidth(font: CTFont, synthesis: (CTFont) -> LayerTree.FontSynthesis = { _ in [] }) -> CGFloat {
         let line = toLine(font: font)
-        var width = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+        var width = CTLineGetTypographicBounds(line, nil, nil, nil)
         let glyphRuns = CTLineGetGlyphRuns(line)
         for idx in 0..<CFArrayGetCount(glyphRuns) {
             let run = unsafeBitCast(CFArrayGetValueAtIndex(glyphRuns, idx), to: CTRun.self)
@@ -238,12 +238,12 @@ extension String {
 
     /// WebKit's synthesized bold: each glyph drawn again this far to the right
     static func syntheticBoldOffset(for font: CTFont) -> CGFloat {
-        CTFontGetSize(font) * CGFloat(LayerTree.FontSynthesis.boldOffsetRatio)
+        CTFontGetSize(font) * LayerTree.FontSynthesis.boldOffsetRatio
     }
 
     /// WebKit's synthesized oblique: glyphs skewed about the baseline (in glyph space, y up)
     static var syntheticObliqueTransform: CGAffineTransform {
-        let angle = CGFloat(LayerTree.FontSynthesis.obliqueAngle) * .pi / 180
+        let angle = LayerTree.FontSynthesis.obliqueAngle * .pi / 180
         return CGAffineTransform(a: 1, b: 0, c: tan(angle), d: 1, tx: 0, ty: 0)
     }
 

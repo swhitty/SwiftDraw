@@ -73,7 +73,7 @@ struct ParserXMLFilterFunctionTests {
         ("hue-rotate(-90deg)", .hueRotate(degrees: -90)),
         ("hue-rotate(50grad)", .hueRotate(degrees: 45)),
         ("hue-rotate(0.25turn)", .hueRotate(degrees: 90)),
-        ("hue-rotate(1rad)", .hueRotate(degrees: Float(180 / Double.pi))),
+        ("hue-rotate(1rad)", .hueRotate(degrees: DOM.Float(180 / Double.pi))),
         ("grayscale()", .grayscale(1)),
         ("grayscale(50%)", .grayscale(0.5)),
         ("grayscale(2)", .grayscale(2)),
@@ -170,7 +170,7 @@ struct ParserXMLFilterFunctionTests {
         #expect(Length(2).resolve(fontSize: 10) == 2)
         #expect(Length(2, unit: .em).resolve(fontSize: 10) == 20)
         #expect(Length(2, unit: .ex).resolve(fontSize: 10) == 10)
-        #expect(Length(25.4, unit: .millimeter).resolve(fontSize: 10) == 96)
+        #expect(Length(25.4, unit: .millimeter).resolve(fontSize: 10).isApproximately(96, tolerance: 1e-9))
         #expect(Length(1, unit: .inch).resolve(fontSize: 10) == 96)
     }
 }

@@ -34,10 +34,10 @@ import Foundation
 package enum DOM { /* namespace */  }
 
 package extension DOM {
-    typealias Float = Swift.Float
-    typealias Coordinate = Swift.Float
+    typealias Float = Swift.Double
+    typealias Coordinate = Swift.Double
     typealias Length = Swift.Int
-    typealias Opacity = Swift.Float
+    typealias Opacity = Swift.Double
     typealias Bool = Swift.Bool
     typealias URL = Foundation.URL
 }
@@ -371,11 +371,11 @@ package extension Double {
 }
 
 extension DOM.DashLength: ExpressibleByFloatLiteral, ExpressibleByIntegerLiteral {
-    package init(floatLiteral value: Float) {
+    package init(floatLiteral value: DOM.Float) {
         self = .absolute(value)
     }
 
     package init(integerLiteral value: Int) {
-        self = .absolute(Float(value))
+        self = .absolute(DOM.Float(value))
     }
 }

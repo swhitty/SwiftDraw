@@ -83,13 +83,13 @@ extension XMLParser {
         var scanner = XMLParser.Scanner(text: value)
         let number = try scanner.scanDouble()
         if scanner.scanStringIfPossible("%") {
-            return .percentage(DOM.Float(number))
+            return .percentage(number)
         }
         switch scanner.scanUnit() {
         case let unit?:
-            return .length(DOM.Float(number.apply(unit: unit)))
+            return .length(number.apply(unit: unit))
         case nil:
-            return .length(DOM.Float(number))
+            return .length(number)
         }
     }
 
@@ -215,7 +215,7 @@ extension XMLParser {
         for value in values {
             var scanner = XMLParser.Scanner(text: value)
             guard let number = try? scanner.scanDouble(), scanner.isEOF else { return nil }
-            numbers.append(DOM.Float(number))
+            numbers.append(number)
         }
         return numbers
     }

@@ -36,7 +36,10 @@ struct LayerTreeFontSizeTests {
 
     @Test(arguments: [
         // nested em
-        (#"<g font-size="12"><g font-size="3em"><g><g font-size="1em"><text>A</text></g></g></g></g>"#, Float(36)),
+        (
+            #"<g font-size="12"><g font-size="3em"><g><g font-size="1em"><text>A</text></g></g></g></g>"#,
+            LayerTree.Float(36)
+        ),
         // percentages, nested
         (#"<g font-size="20"><text font-size="200%">A</text></g>"#, 40),
         (#"<g font-size="40"><g font-size="200%"><g><text font-size="50%">A</text></g></g></g>"#, 40),
@@ -58,19 +61,19 @@ struct LayerTreeFontSizeTests {
         // a negative size is invalid and ignored
         (#"<g font-size="30"><g font-size="-5"><text>A</text></g></g>"#, 30),
     ])
-    func nestedSizesResolveAgainstTheParent(_ body: String, _ expected: Float) throws {
+    func nestedSizesResolveAgainstTheParent(_ body: String, _ expected: LayerTree.Float) throws {
         #expect(try abs(fontSize(of: body) - expected) < 0.001)
     }
 
     @Test(arguments: [
-        ("", Float(16)),
+        ("", LayerTree.Float(16)),
         (#"font-size="3em""#, 48),
         (#"font-size="300%""#, 48),
         (#"font-size="5ex""#, 40),
         (#"font-size="larger""#, 19.2),
         (#"style="font-size: 2em""#, 32),
     ])
-    func rootResolvesAgainstTheInitialSize(_ root: String, _ expected: Float) throws {
+    func rootResolvesAgainstTheInitialSize(_ root: String, _ expected: LayerTree.Float) throws {
         #expect(try abs(fontSize(of: "<text>A</text>", root: root) - expected) < 0.001)
     }
 
@@ -129,7 +132,7 @@ struct LayerTreeFontSizeTests {
         LayerTree.Builder(svg: try parse(body, root: root)).makeLayer()
     }
 
-    private func fontSize(of body: String, root: String = "") throws -> Float {
+    private func fontSize(of body: String, root: String = "") throws -> LayerTree.Float {
         let contents = try #require(try makeLayer(body, root: root).allContents.first)
         guard case .text(_, _, let attributes) = contents else {
             Issue.record("expected text, got \(contents)")

@@ -195,7 +195,7 @@ struct RendererCGTextTests {
                 let path = CGMutablePath()
                 path.move(to: CGPoint(x: 358.16, y: 40.15))
                 path.addCurve(to: CGPoint(x: 318.01, y: 143.03),
-                               control1: CGPoint(x: 331.61, y: 66.71),
+                               control1: CGPoint(x: 331.6, y: 66.7),
                                control2: CGPoint(x: 318.56, y: 102.93))
                 path.addCurve(to: CGPoint(x: 344.61, y: 169.63),
                                control1: CGPoint(x: 317.81, y: 157.83),
@@ -203,11 +203,11 @@ struct RendererCGTextTests {
                 path.addCurve(to: CGPoint(x: 447.5, y: 129.49),
                                control1: CGPoint(x: 384.72, y: 169.09),
                                control2: CGPoint(x: 420.94, y: 156.04))
-                path.addCurve(to: CGPoint(x: 487.65, y: 26.6),
+                path.addCurve(to: CGPoint(x: 487.64, y: 26.6),
                                control1: CGPoint(x: 474.05, y: 102.93),
                                control2: CGPoint(x: 487.1, y: 66.71))
                 path.addCurve(to: CGPoint(x: 461.05, y: 0),
-                               control1: CGPoint(x: 487.85, y: 11.8),
+                               control1: CGPoint(x: 487.84, y: 11.8),
                                control2: CGPoint(x: 475.84, y: -0.2))
                 path.addCurve(to: CGPoint(x: 358.16, y: 40.15),
                                control1: CGPoint(x: 420.94, y: 0.54),
@@ -238,16 +238,16 @@ struct RendererCGTextTests {
                                control1: CGPoint(x: 451.38, y: 0.13),
                                control2: CGPoint(x: 441.93, y: 1))
                 path1.addCurve(to: CGPoint(x: 447.62, y: 26.6),
-                               control1: CGPoint(x: 441.68, y: 6.89),
+                               control1: CGPoint(x: 441.68, y: 6.88),
                                control2: CGPoint(x: 447.77, y: 16.03))
                 path1.addCurve(to: CGPoint(x: 407.48, y: 129.49),
                                control1: CGPoint(x: 447.08, y: 66.71),
                                control2: CGPoint(x: 434.03, y: 102.93))
                 path1.addCurve(to: CGPoint(x: 332.84, y: 167.04),
-                               control1: CGPoint(x: 387.32, y: 149.64),
+                               control1: CGPoint(x: 387.33, y: 149.64),
                                control2: CGPoint(x: 361.6, y: 162))
                 path1.addCurve(to: CGPoint(x: 344.61, y: 169.63),
-                               control1: CGPoint(x: 336.39, y: 168.75),
+                               control1: CGPoint(x: 336.4, y: 168.75),
                                control2: CGPoint(x: 340.39, y: 169.69))
                 path1.addCurve(to: CGPoint(x: 447.5, y: 129.49),
                                control1: CGPoint(x: 384.72, y: 169.09),
@@ -269,9 +269,9 @@ struct RendererCGTextTests {
                 ctx.restoreGState()
                 ctx.saveGState()
                 let path2 = CGMutablePath()
-                path2.move(to: CGPoint(x: 318.01, y: 194.55))
-                path2.addCurve(to: CGPoint(x: 300.51, y: 177.05),
-                               control1: CGPoint(x: 308.35, y: 194.55),
+                path2.move(to: CGPoint(x: 318.01, y: 194.56))
+                path2.addCurve(to: CGPoint(x: 300.51, y: 177.06),
+                               control1: CGPoint(x: 308.35, y: 194.56),
                                control2: CGPoint(x: 300.51, y: 186.72))
                 path2.addLine(to: CGPoint(x: 300.51, y: 156.45))
                 path2.addCurve(to: CGPoint(x: 254.98, y: 46.54),
@@ -281,20 +281,20 @@ struct RendererCGTextTests {
                 path2.addCurve(to: CGPoint(x: 251.44, y: 18.24),
                                control1: CGPoint(x: 244.6, y: 36.16),
                                control2: CGPoint(x: 244.61, y: 25.08))
-                path2.addCurve(to: CGPoint(x: 276.19, y: 18.24),
+                path2.addCurve(to: CGPoint(x: 276.19, y: 18.25),
                                control1: CGPoint(x: 258.27, y: 11.41),
                                control2: CGPoint(x: 269.36, y: 11.41))
                 path2.addLine(to: CGPoint(x: 279.73, y: 21.79))
-                path2.addCurve(to: CGPoint(x: 321.01, y: 83.57),
+                path2.addCurve(to: CGPoint(x: 321.02, y: 83.57),
                                control1: CGPoint(x: 297.51, y: 39.56),
                                control2: CGPoint(x: 311.4, y: 60.35))
                 path2.addCurve(to: CGPoint(x: 335.51, y: 156.45),
-                               control1: CGPoint(x: 330.63, y: 106.8),
+                               control1: CGPoint(x: 330.64, y: 106.8),
                                control2: CGPoint(x: 335.51, y: 131.32))
-                path2.addLine(to: CGPoint(x: 335.51, y: 177.05))
-                path2.addCurve(to: CGPoint(x: 318.01, y: 194.55),
+                path2.addLine(to: CGPoint(x: 335.51, y: 177.06))
+                path2.addCurve(to: CGPoint(x: 318.01, y: 194.56),
                                control1: CGPoint(x: 335.51, y: 186.72),
-                               control2: CGPoint(x: 327.68, y: 194.55))
+                               control2: CGPoint(x: 327.68, y: 194.56))
                 path2.closeSubpath()
                 ctx.addPath(path2)
                 ctx.clip()
@@ -319,7 +319,7 @@ struct RendererCGTextTests {
                 path3.addLine(to: CGPoint(x: 486.15, y: 393.32))
                 path3.addCurve(to: CGPoint(x: 413.24, y: 497.71),
                                control1: CGPoint(x: 477.94, y: 438.35),
-                               control2: CGPoint(x: 450.51, y: 475.77))
+                               control2: CGPoint(x: 450.5, y: 475.77))
                 path3.addCurve(to: CGPoint(x: 339.33, y: 506.19),
                                control1: CGPoint(x: 390.98, y: 510.82),
                                control2: CGPoint(x: 364.23, y: 513.09))
@@ -337,7 +337,7 @@ struct RendererCGTextTests {
                                control2: CGPoint(x: 159.42, y: 438.35))
                 path3.addLine(to: CGPoint(x: 128.71, y: 259.44))
                 path3.addCurve(to: CGPoint(x: 182.46, y: 156.52),
-                               control1: CGPoint(x: 121.58, y: 216.98),
+                               control1: CGPoint(x: 121.57, y: 216.98),
                                control2: CGPoint(x: 143.21, y: 174.25))
                 path3.addCurve(to: CGPoint(x: 221.49, y: 148.12),
                                control1: CGPoint(x: 194.44, y: 151.12),
@@ -351,12 +351,12 @@ struct RendererCGTextTests {
                 path3.addCurve(to: CGPoint(x: 400.25, y: 149.39),
                                control1: CGPoint(x: 345.97, y: 155.98),
                                control2: CGPoint(x: 373.26, y: 153.79))
-                path3.addCurve(to: CGPoint(x: 454.91, y: 156.52),
-                               control1: CGPoint(x: 419.66, y: 146.21),
+                path3.addCurve(to: CGPoint(x: 454.9, y: 156.52),
+                               control1: CGPoint(x: 419.66, y: 146.22),
                                control2: CGPoint(x: 438.46, y: 149.1))
                 path3.addCurve(to: CGPoint(x: 508.65, y: 259.44),
                                control1: CGPoint(x: 494.15, y: 174.25),
-                               control2: CGPoint(x: 515.79, y: 216.98))
+                               control2: CGPoint(x: 515.78, y: 216.98))
                 path3.closeSubpath()
                 ctx.addPath(path3)
                 ctx.clip()
@@ -406,12 +406,12 @@ struct RendererCGTextTests {
                 path5.move(to: CGPoint(x: 454.9, y: 156.52))
                 path5.addCurve(to: CGPoint(x: 400.25, y: 149.39),
                                control1: CGPoint(x: 438.46, y: 149.1),
-                               control2: CGPoint(x: 419.66, y: 146.21))
+                               control2: CGPoint(x: 419.66, y: 146.22))
                 path5.addCurve(to: CGPoint(x: 395.34, y: 150.14),
                                control1: CGPoint(x: 398.62, y: 149.65),
                                control2: CGPoint(x: 396.98, y: 149.89))
                 path5.addCurve(to: CGPoint(x: 414.88, y: 156.52),
-                               control1: CGPoint(x: 402.13, y: 151.57),
+                               control1: CGPoint(x: 402.13, y: 151.56),
                                control2: CGPoint(x: 408.67, y: 153.72))
                 path5.addCurve(to: CGPoint(x: 468.63, y: 259.44),
                                control1: CGPoint(x: 454.13, y: 174.25),
@@ -425,9 +425,9 @@ struct RendererCGTextTests {
                                control2: CGPoint(x: 355.96, y: 505.99))
                 path5.addCurve(to: CGPoint(x: 413.24, y: 497.71),
                                control1: CGPoint(x: 369.45, y: 512.54),
-                               control2: CGPoint(x: 393.17, y: 509.54))
+                               control2: CGPoint(x: 393.17, y: 509.53))
                 path5.addCurve(to: CGPoint(x: 486.15, y: 393.32),
-                               control1: CGPoint(x: 450.51, y: 475.77),
+                               control1: CGPoint(x: 450.5, y: 475.77),
                                control2: CGPoint(x: 477.94, y: 438.35))
                 path5.addLine(to: CGPoint(x: 508.65, y: 259.44))
                 path5.addCurve(to: CGPoint(x: 454.9, y: 156.52),
@@ -445,8 +445,8 @@ struct RendererCGTextTests {
                   locations: &locations3
                 )!
                 ctx.drawLinearGradient(gradient3,
-                                   start: CGPoint(x: 356.11, y: 329.05),
-                                   end: CGPoint(x: 501.48, y: 329.05),
+                                   start: CGPoint(x: 356.11, y: 329.06),
+                                   end: CGPoint(x: 501.48, y: 329.06),
                                    options: [.drawsAfterEndLocation, .drawsBeforeStartLocation])
                 ctx.restoreGState()
                 ctx.saveGState()
@@ -454,7 +454,7 @@ struct RendererCGTextTests {
                 path6.move(to: CGPoint(x: 272.95, y: 444.9))
                 path6.addCurve(to: CGPoint(x: 264.29, y: 483.99),
                                control1: CGPoint(x: 283.17, y: 455.12),
-                               control2: CGPoint(x: 278.92, y: 474.4))
+                               control2: CGPoint(x: 278.92, y: 474.41))
                 path6.addCurve(to: CGPoint(x: 38.14, y: 453.3),
                                control1: CGPoint(x: 190.38, y: 532.37),
                                control2: CGPoint(x: 92.98, y: 508.14))
@@ -498,14 +498,14 @@ struct RendererCGTextTests {
                                control2: CGPoint(x: 99.11, y: 341.19))
                 path7.addCurve(to: CGPoint(x: 169.49, y: 388.12),
                                control1: CGPoint(x: 135.44, y: 377.52),
-                               control2: CGPoint(x: 153.32, y: 386.31))
+                               control2: CGPoint(x: 153.33, y: 386.31))
                 path7.addCurve(to: CGPoint(x: 210.46, y: 407.41),
                                control1: CGPoint(x: 184.95, y: 389.85),
                                control2: CGPoint(x: 199.46, y: 396.42))
                 path7.addLine(to: CGPoint(x: 247.94, y: 444.9))
                 path7.addCurve(to: CGPoint(x: 239.28, y: 483.99),
                                control1: CGPoint(x: 258.16, y: 455.12),
-                               control2: CGPoint(x: 253.91, y: 474.4))
+                               control2: CGPoint(x: 253.91, y: 474.41))
                 path7.addCurve(to: CGPoint(x: 162.48, y: 509.55),
                                control1: CGPoint(x: 215.39, y: 499.62),
                                control2: CGPoint(x: 189.05, y: 507.67))
@@ -543,7 +543,7 @@ struct RendererCGTextTests {
                                control1: CGPoint(x: 150.49, y: 334.15),
                                control2: CGPoint(x: 159.84, y: 351.98))
                 path8.addCurve(to: CGPoint(x: 126.33, y: 347.86),
-                               control1: CGPoint(x: 149.38, y: 362.43),
+                               control1: CGPoint(x: 149.38, y: 362.44),
                                control2: CGPoint(x: 131.56, y: 353.09))
                 path8.closeSubpath()
                 ctx.addPath(path8)

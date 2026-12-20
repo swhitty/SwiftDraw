@@ -197,7 +197,7 @@ struct CGProviderFontSynthesisTests {
 
     private func attributes(
         _ font: LayerTree.TextAttributes.Font,
-        size: Float = 100,
+        size: LayerTree.Float = 100,
         anchor: DOM.TextAnchor = .start
     ) throws -> LayerTree.TextAttributes {
         LayerTree.TextAttributes(color: .black, font: [font], size: size, anchor: anchor, baseline: .alphabetic)
@@ -207,13 +207,17 @@ struct CGProviderFontSynthesisTests {
         .truetype(try Data(contentsOf: Bundle.test.url(forResource: "Roboto-Regular.ttf")))
     }
 
-    private func bounds(_ text: String, _ font: LayerTree.TextAttributes.Font, size: Float = 100) throws -> CGRect {
+    private func bounds(
+        _ text: String,
+        _ font: LayerTree.TextAttributes.Font,
+        size: LayerTree.Float = 100
+    ) throws -> CGRect {
         try #require(CGProvider().createPath(from: text, at: .zero, with: attributes(font, size: size)))
             .boundingBoxOfPath
     }
 
-    @Test(arguments: [24 as Float, 100])
-    func boldOutlinesAreWiderByAThirtySixthOfTheSize(size: Float) throws {
+    @Test(arguments: [24 as LayerTree.Float, 100])
+    func boldOutlinesAreWiderByAThirtySixthOfTheSize(size: LayerTree.Float) throws {
         let regular = try bounds("I", roboto(), size: size)
         let bold = try bounds("I", .synthesized(roboto(), .bold), size: size)
         #expect(abs(bold.minX - regular.minX) < 0.001)

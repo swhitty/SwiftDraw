@@ -44,14 +44,14 @@ struct LayerTreeStrokeLengthTests {
         return generator.renderCommands(for: layer, colorConverter: .default)
     }
 
-    private func lineWidths(_ body: String) throws -> [Float] {
+    private func lineWidths(_ body: String) throws -> [LayerTree.Float] {
         try commands(body).compactMap {
             if case .setLine(width: let w) = $0 { return w }
             return nil
         }
     }
 
-    private func dashes(_ body: String) throws -> [(phase: Float, lengths: [Float])] {
+    private func dashes(_ body: String) throws -> [(phase: LayerTree.Float, lengths: [LayerTree.Float])] {
         try commands(body).compactMap {
             if case let .setLineDash(phase: p, lengths: l) = $0, !l.isEmpty { return (p, l) }
             return nil
@@ -67,9 +67,9 @@ struct LayerTreeStrokeLengthTests {
             ("2em", 40),
             ("2ex", 20),
             ("1mm", 96 / 25.4),
-        ] as [(String, Float)]
+        ] as [(String, LayerTree.Float)]
     )
-    func strokeWidth(_ value: String, _ expected: Float) throws {
+    func strokeWidth(_ value: String, _ expected: LayerTree.Float) throws {
         let widths = try lineWidths(
             #"<g font-size="20"><rect width="10" height="10" fill="none" stroke="black" stroke-width="\#(value)"/></g>"#
         )

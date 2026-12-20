@@ -210,7 +210,7 @@ struct LayerTreePathTests {
         )
         var c = LayerTree.Builder.createQuadratic(from: quad, last: Point(0, 50))
 
-        #expect(c == cubic(300, 50, 100, 16.6666641, 200, 16.6666641))
+        #expect(c == cubic(300, 50, 100, 16.66666666666667, 200, 16.66666666666667))
 
         quad = .quadratic(
             x1: 150,
@@ -220,7 +220,7 @@ struct LayerTreePathTests {
             space: .relative
         )
         c = LayerTree.Builder.createQuadratic(from: quad, last: Point(0, 50))
-        #expect(c == cubic(300, 50, 100, 16.6666641, 200, 16.6666641))
+        #expect(c == cubic(300, 50, 100, 16.66666666666667, 200, 16.66666666666667))
     }
 
     @Test
@@ -236,7 +236,7 @@ struct LayerTreePathTests {
         )
         var c = LayerTree.Builder.createQuadratic(from: quad, last: Point(0, 50))
 
-        #expect(c == cubic(300, 50, 66.66667, 16.666664, 166.66666, 16.666664))
+        #expect(c == cubic(300, 50, 66.66666666666666, 16.66666666666667, 166.66666666666669, 16.66666666666667))
 
         //quad with control point to the right
         quad = .quadratic(
@@ -247,7 +247,7 @@ struct LayerTreePathTests {
             space: .absolute
         )
         c = LayerTree.Builder.createQuadratic(from: quad, last: Point(0, 50))
-        #expect(c == cubic(300, 50, 133.33334, 16.666664, 233.33333, 16.666664))
+        #expect(c == cubic(300, 50, 133.33333333333331, 16.66666666666667, 233.33333333333334, 16.66666666666667))
     }
 
     @Test
@@ -257,7 +257,7 @@ struct LayerTreePathTests {
 
         let c = LayerTree.Builder.createQuadraticSmooth(from: quad, last: Point(0, 50), previous: Point(-50, 0))
         // the reflected quadratic control point (50, 100) converted to cubic control points
-        #expect(c == cubic(100, 50, 33.333336, 83.333336, 66.666664, 83.333336))
+        #expect(c == cubic(100, 50, 33.33333333333333, 83.33333333333333, 66.66666666666667, 83.33333333333333))
     }
 
     @Test
@@ -271,7 +271,12 @@ struct LayerTreePathTests {
         let segment = LayerTree.Builder.makeSegment(from: domSegment, last: .init(10, 10), previous: nil)
 
         #expect(
-            segment == .cubic(to: .init(20.0, 20.0), control1: .init(10, 10), control2: .init(13.333333, 13.333333))
+            segment
+                == .cubic(
+                    to: .init(20.0, 20.0),
+                    control1: .init(10, 10),
+                    control2: .init(13.333333333333334, 13.333333333333334)
+                )
         )
     }
 

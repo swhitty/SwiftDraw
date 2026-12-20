@@ -97,13 +97,13 @@ package extension DOM {
                 return nil
             }
             if scanner.scanStringIfPossible("%") {
-                self = .relative(Float(number / 100))
+                self = .relative(number / 100)
             } else {
                 switch scanner.scanUnit() {
-                case .em: self = .relative(Float(number))
-                case .ex: self = .ex(Float(number))
-                case let unit?: self = .length(Float(number.apply(unit: unit)))
-                case nil: self = .length(Float(number))
+                case .em: self = .relative(number)
+                case .ex: self = .ex(number)
+                case let unit?: self = .length(number.apply(unit: unit))
+                case nil: self = .length(number)
                 }
             }
             guard scanner.isEOF else { return nil }
@@ -124,11 +124,11 @@ package extension DOM {
 }
 
 extension DOM.FontSize: ExpressibleByFloatLiteral, ExpressibleByIntegerLiteral {
-    package init(floatLiteral value: Float) {
+    package init(floatLiteral value: DOM.Float) {
         self = .length(value)
     }
 
     package init(integerLiteral value: Int) {
-        self = .length(Float(value))
+        self = .length(DOM.Float(value))
     }
 }
