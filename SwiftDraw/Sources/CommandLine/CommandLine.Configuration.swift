@@ -53,6 +53,8 @@ extension CommandLine {
         public var ultralightStrokeScale: SFSymbolRenderer.StrokeWidthScale?
         public var blackStrokeScale: SFSymbolRenderer.StrokeWidthScale?
         public var logLevel: Log.Level = .info
+        /// The fonts given with `--font`, or nil for none
+        public var fonts: SVGFonts? = nil
     }
 
     public enum Format: String {
@@ -104,7 +106,9 @@ extension CommandLine {
         }
 
         let source = try parseFileURL(file: args[1], within: baseDirectory)
-        let modifiers = try parseModifiers(from: Array(args.dropFirst(2)))
+        let (fontArgs, otherArgs) = try takeFonts(from: Array(args.dropFirst(2)))
+        let fonts = try parseFonts(fontArgs, within: baseDirectory)
+        let modifiers = try parseModifiers(from: otherArgs)
         guard
             let formatString = modifiers[.format],
             let formatString = formatString,
@@ -147,8 +151,63 @@ extension CommandLine {
             isLegacyInsetsEnabled: modifiers.keys.contains(.legacy),
             ultralightStrokeScale: ultralightStroke,
             blackStrokeScale: blackStroke,
-            logLevel: modifiers.keys.contains(.quiet) ? .error : .info
+            logLevel: modifiers.keys.contains(.quiet) ? .error : .info,
+            fonts: fonts
         )
+    }
+
+    /// The values of each `--font`, which may repeat, and the other arguments
+    static func takeFonts(from args: [String]) throws -> (fonts: [String], others: [String]) {
+        var fonts = [String]()
+        var others = [String]()
+        var index = args.startIndex
+        while index < args.endIndex {
+            if args[index] == "--font" {
+                guard index + 1 < args.endIndex else { throw Error.invalid }
+                fonts.append(args[index + 1])
+                index += 2
+            } else {
+                others.append(args[index])
+                index += 1
+            }
+        }
+        return (fonts, others)
+    }
+
+    /// The font extensions `--font` reads as files rather than installed font names
+    static let fontFileExtensions: Set<String> = ["ttf", "otf", "woff", "woff2"]
+
+    /// The fonts of `--font <family>=<name-or-path>` values. Values for one family are its fallbacks, in order;
+    /// consecutive files are the faces of one target, each with the weight and style the font gives.
+    static func parseFonts(_ values: [String], within directory: URL) throws -> SVGFonts? {
+        guard !values.isEmpty else { return nil }
+        var targets = [SVGFonts.Family: [SVGFonts.Target]]()
+        var faces = [SVGFonts.Family: [SVGFonts.Face]]()
+
+        func flushFaces(of family: SVGFonts.Family) {
+            guard let pending = faces.removeValue(forKey: family) else { return }
+            targets[family, default: []].append(.faces(pending))
+        }
+
+        for value in values {
+            guard let separator = value.firstIndex(of: "=") else { throw Error.invalid }
+            let name = value[..<separator].trimmingCharacters(in: .whitespaces)
+            let target = value[value.index(after: separator)...].trimmingCharacters(in: .whitespaces)
+            guard !name.isEmpty, !target.isEmpty else { throw Error.invalid }
+
+            let family = SVGFonts.Family(name)
+            let pathExtension = (target as NSString).pathExtension.lowercased()
+            if fontFileExtensions.contains(pathExtension) {
+                let url = try parseFileURL(file: target, within: directory)
+                guard FileManager.default.fileExists(atPath: url.path) else { throw Error.fileNotFound }
+                faces[family, default: []].append(.file(url))
+            } else {
+                flushFaces(of: family)
+                targets[family, default: []].append(.family(SVGFonts.Family(target)))
+            }
+        }
+        Array(faces.keys).forEach(flushFaces)
+        return SVGFonts(targets)
     }
 
     static func parseStrokeScale(from value: String??) throws -> SFSymbolRenderer.StrokeWidthScale? {
