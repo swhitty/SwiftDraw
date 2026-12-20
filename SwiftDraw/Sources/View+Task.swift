@@ -59,7 +59,12 @@ private struct CompatibilityTaskModifier<ID: Equatable>: ViewModifier {
 
     let id: ID
     let priority: TaskPriority
-    let action: @isolated(any) @Sendable () async -> Void
+
+    // Not `@isolated(any)`: SwiftUI's AttributeGraph builds the layout of every case of
+    // `compatibilityTask`'s `_ConditionalContent`, even this unused fallback, and metadata for an
+    // `@isolated(any)` function type needs the iOS 18 / macOS 15 Swift runtime. Older OSes crash
+    // jumping to its missing entry point. The closure still runs on the isolation it was given.
+    let action: @Sendable () async -> Void
 
     @State private var currentID: ID?
     @State private var isVisible = false
