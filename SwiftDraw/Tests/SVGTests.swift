@@ -245,6 +245,38 @@ struct SVGTests {
     }
 
     @Test
+    func cacheKeepsOptionsApart() {
+        let cache = SVGGCache(totalCostLimit: 10 * 1024 * 1024)
+        let url = URL(fileURLWithPath: "/test/cached.svg")
+        cache.setSVG(SVG.makeLines(), for: url)
+
+        #expect(cache.svg(fileURL: url, options: .default) != nil)
+        #expect(cache.svg(fileURL: url, options: .disableFilters) == nil)
+    }
+
+    @Test
+    func fileLoadedWithDifferentOptionsIsNotShared() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cache-options-\(UUID().uuidString).svg")
+        try Data(
+            """
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20">
+              <filter id="f"><feGaussianBlur stdDeviation="2"/></filter>
+              <rect x="5" y="5" width="10" height="10" filter="url(#f)"/>
+            </svg>
+            """.utf8
+        ).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let filtered = try #require(SVG(fileURL: url))
+        let unfiltered = try #require(SVG(fileURL: url, options: .disableFilters))
+
+        #expect(filtered != unfiltered)
+        #expect(SVG(fileURL: url) == filtered)
+        #expect(SVG(fileURL: url, options: .disableFilters) == unfiltered)
+    }
+
+    @Test
     func cacheSharedInstance() {
         let shared = SVGGCache.shared
         #expect(shared === SVGGCache.shared)

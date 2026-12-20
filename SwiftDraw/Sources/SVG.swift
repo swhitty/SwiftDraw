@@ -47,13 +47,13 @@ public struct SVG: Hashable, Sendable {
     var commands: [RendererCommand<CGTypes>]
 
     public init?(fileURL url: URL, options: SVG.Options = .default) {
-        if let svg = SVGGCache.shared.svg(fileURL: url) {
+        if let svg = SVGGCache.shared.svg(fileURL: url, options: options) {
             self = svg
         } else {
             do {
                 let svg = try DOM.SVG.parse(fileURL: url)
                 self.init(dom: svg, options: options)
-                SVGGCache.shared.setSVG(self, for: url)
+                SVGGCache.shared.setSVG(self, for: url, options: options)
             } catch {
                 XMLParser.logParsingError(for: error, filename: url.lastPathComponent, parsing: nil)
                 return nil
@@ -81,7 +81,7 @@ public struct SVG: Hashable, Sendable {
 
     public init?(xml: String, options: SVG.Options = .default) {
         guard let data = xml.data(using: .utf8) else { return nil }
-        self.init(data: data)
+        self.init(data: data, options: options)
     }
 
     public init?(data: Data, options: SVG.Options = .default) {
