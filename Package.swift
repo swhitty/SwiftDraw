@@ -56,6 +56,12 @@ let package = Package(
             swiftSettings: .upcomingFeatures
         ),
         .testTarget(
+            name: "SwiftDrawBezierPathTests",
+            dependencies: ["SwiftDrawBezierPath"],
+            path: "BezierPath/Tests",
+            swiftSettings: .upcomingFeatures + .bezierPath
+        ),
+        .testTarget(
             name: "SwiftDrawTests",
             dependencies: ["SwiftDraw", "SwiftDrawWOFF", "SwiftDrawBezierPath"],
             path: "SwiftDraw/Tests",

@@ -95,3 +95,6 @@ Samples.bundle/*.png
 Samples.bundle/*.jpg
 Samples.bundle/*.jpeg
 Samples.bundle/*.swift
+
+# Pictures written by the vendored swift-bezier-path tests
+BezierPath/TestOutput/
