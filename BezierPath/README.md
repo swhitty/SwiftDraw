@@ -47,6 +47,7 @@ They keep upstream's headers and differ from upstream only in that:
     their CoreGraphics checks with `canImport(CoreGraphics)`, so the tests also run on Linux, Windows and Android.
   - `ContinuousCornerTests` compares its corners with SwiftUI's only on the 2026 releases, which upstream matches:
     earlier releases draw large continuous corners differently.
+  - `SVGOutput` writes its pictures without `.atomic`, which WASI doesn't have, so the tests also build for Wasm.
 
 To change the patch, edit the copies, then write it again:
 

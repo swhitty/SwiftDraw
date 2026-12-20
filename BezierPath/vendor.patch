@@ -597,6 +597,25 @@
  
      /// The ray runs along horizontal edges and through vertices: the
      /// half-open rule must count each crossing once.
+--- a/Tests/Support/SVGOutput.swift
++++ b/Tests/Support/SVGOutput.swift
+@@ -56,7 +56,7 @@
+                 at: url.deletingLastPathComponent(),
+                 withIntermediateDirectories: true
+             )
+-            try Data(svg.utf8).write(to: url, options: .atomic)
++            try Data(svg.utf8).write(to: url)
+             try writeIndex()
+         } catch {
+             Issue.record("Could not write \(url.path): \(error)")
+@@ -109,6 +109,6 @@
+             }
+             html += "</div>\n"
+         }
+-        try Data(html.utf8).write(to: directory.appendingPathComponent("index.html"), options: .atomic)
++        try Data(html.utf8).write(to: directory.appendingPathComponent("index.html"))
+     }
+ }
 --- a/Tests/Support/TestGeometry.swift
 +++ b/Tests/Support/TestGeometry.swift
 @@ -129,7 +129,7 @@

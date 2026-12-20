@@ -157,8 +157,6 @@ extension SVG {
     }
 }
 
-#endif
-
 private extension MainActor {
 
     static func syncIsolated<T: Sendable>(operation: @MainActor () -> T) -> T {
@@ -169,3 +167,5 @@ private extension MainActor {
         }
     }
 }
+
+#endif

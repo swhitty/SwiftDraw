@@ -38,6 +38,8 @@ import Android
 import ucrt
 #elseif canImport(Musl)
 import Musl
+#elseif canImport(WASILibc)
+import WASILibc
 #else
 import Glibc
 #endif

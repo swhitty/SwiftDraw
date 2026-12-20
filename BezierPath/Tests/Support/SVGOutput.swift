@@ -56,7 +56,7 @@ enum SVGOutput {
                 at: url.deletingLastPathComponent(),
                 withIntermediateDirectories: true
             )
-            try Data(svg.utf8).write(to: url, options: .atomic)
+            try Data(svg.utf8).write(to: url)
             try writeIndex()
         } catch {
             Issue.record("Could not write \(url.path): \(error)")
@@ -109,6 +109,6 @@ enum SVGOutput {
             }
             html += "</div>\n"
         }
-        try Data(html.utf8).write(to: directory.appendingPathComponent("index.html"), options: .atomic)
+        try Data(html.utf8).write(to: directory.appendingPathComponent("index.html"))
     }
 }
