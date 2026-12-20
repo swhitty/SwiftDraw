@@ -39,19 +39,48 @@ public final class SVGGCache: Sendable {
 
     public static let shared = SVGGCache()
 
-    nonisolated(unsafe) private let cache: NSCache<NSURL, Box<SVG>>
+    nonisolated(unsafe) private let cache: NSCache<Key, Box<SVG>>
 
     public init(totalCostLimit: Int = defaultTotalCostLimit) {
         self.cache = NSCache()
         cache.totalCostLimit = totalCostLimit
     }
 
-    public func svg(fileURL: URL) -> SVG? {
-        cache.object(forKey: fileURL as NSURL)?.value
+    /// The SVG cached for a file loaded with these options.
+    public func svg(fileURL: URL, options: SVG.Options = .default) -> SVG? {
+        cache.object(forKey: Key(fileURL: fileURL, options: options))?.value
     }
 
-    public func setSVG(_ svg: SVG, for fileURL: URL) {
-        cache.setObject(Box(svg), forKey: fileURL as NSURL, cost: svg.commands.estimatedCost)
+    /// Caches an SVG loaded from a file with these options.
+    public func setSVG(_ svg: SVG, for fileURL: URL, options: SVG.Options = .default) {
+        cache.setObject(
+            Box(svg),
+            forKey: Key(fileURL: fileURL, options: options),
+            cost: svg.commands.estimatedCost
+        )
+    }
+
+    /// A file and the options it was loaded with: the same file loaded with other options is another SVG.
+    final class Key: NSObject {
+        let fileURL: URL
+        let options: Int
+
+        init(fileURL: URL, options: SVG.Options) {
+            self.fileURL = fileURL
+            self.options = options.rawValue
+        }
+
+        override func isEqual(_ object: Any?) -> Bool {
+            guard let other = object as? Key else { return false }
+            return fileURL == other.fileURL && options == other.options
+        }
+
+        override var hash: Int {
+            var hasher = Hasher()
+            hasher.combine(fileURL)
+            hasher.combine(options)
+            return hasher.finalize()
+        }
     }
 
     final class Box<T: Hashable>: NSObject {
