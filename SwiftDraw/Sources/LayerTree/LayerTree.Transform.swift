@@ -35,6 +35,8 @@ import Darwin
 import Android
 #elseif canImport(ucrt)
 import ucrt
+#elseif canImport(Musl)
+import Musl
 #else
 import Glibc
 #endif
