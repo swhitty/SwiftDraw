@@ -6,6 +6,7 @@
 //  Copyright © 2021 WhileLoop Pty Ltd. All rights reserved.
 //
 
+import SwiftDrawBezierPath
 import Foundation
 
 extension CGTextRenderer {
@@ -156,7 +157,14 @@ extension CGTextRenderer {
                 lines.append("path1.move(to: \(renderPoint(from: p)))")
             case .line(let p):
                 lines.append("path1.addLine(to: \(renderPoint(from: p)))")
-            case .cubic(let p, let cp1, let cp2):
+            case .quadCurve(let p, let cp):
+                lines.append(
+                    """
+                    path1.addQuadCurve(to: \(renderPoint(from: p)),
+                                       control: \(renderPoint(from: cp)))
+                    """
+                )
+            case .curve(let p, let cp1, let cp2):
                 lines.append(
                     """
                     path1.addCurve(to: \(renderPoint(from: p)),

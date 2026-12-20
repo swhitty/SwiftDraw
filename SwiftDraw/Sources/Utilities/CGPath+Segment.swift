@@ -31,6 +31,7 @@
 
 #if canImport(CoreGraphics)
 import CoreText
+import SwiftDrawBezierPath
 import Foundation
 #if os(macOS)
 import AppKit
@@ -39,100 +40,11 @@ import UIKit
 #endif
 
 extension CGPath {
-    func doApply(action: @escaping (CGPathElement) -> ()) {
-        var action = action
-        withUnsafeMutablePointer(to: &action) { action in
-            apply(info: action) {
-                let action = $0!.bindMemory(to: ((CGPathElement) -> ()).self, capacity: 1).pointee
-                action($1.pointee)
-            }
-        }
-    }
-}
 
-extension CGPath {
-    enum Segment: Equatable {
-        case move(CGPoint)
-        case line(CGPoint)
-        case quad(CGPoint, CGPoint)
-        case cubic(CGPoint, CGPoint, CGPoint)
-        case close
-    }
-
-    func segments() -> [Segment] {
-        var segments = [Segment]()
-        doApply {
-            let p = $0
-            switch (p.type) {
-            case .moveToPoint:
-                segments.append(Segment.move(p.points[0]))
-            case .addLineToPoint:
-                segments.append(Segment.line(p.points[0]))
-            case .addQuadCurveToPoint:
-                segments.append(Segment.quad(p.points[0], p.points[1]))
-            case .addCurveToPoint:
-                segments.append(Segment.cubic(p.points[0], p.points[1], p.points[2]))
-            case .closeSubpath:
-                segments.append(Segment.close)
-            @unknown default:
-                ()
-            }
-        }
-        return segments
-    }
-}
-
-extension CGPath {
-
-    /// The path as LayerTree segments. A quadratic curve (TrueType glyph outlines) becomes the cubic
-    /// that traces it exactly, with control points two thirds of the way from each end to its control.
+    /// The path as a LayerTree path. A quadratic curve (TrueType glyph outlines) becomes the cubic that traces it
+    /// exactly, with control points two thirds of the way from each end to its control.
     func makePath() -> LayerTree.Path {
-        var segments = [LayerTree.Path.Segment]()
-        var current = CGPoint.zero
-        var start = CGPoint.zero
-        for segment in self.segments() {
-            switch segment {
-            case .move(let point):
-                segments.append(.move(to: .init(point)))
-                current = point
-                start = point
-            case .line(let point):
-                segments.append(.line(to: .init(point)))
-                current = point
-            case .cubic(let control1, let control2, let point):
-                segments.append(.cubic(to: .init(point), control1: .init(control1), control2: .init(control2)))
-                current = point
-            case .quad(let control, let point):
-                let (control1, control2) = Self.makeCubicControls(from: current, quadControl: control, to: point)
-                segments.append(.cubic(to: .init(point), control1: .init(control1), control2: .init(control2)))
-                current = point
-            case .close:
-                segments.append(.close)
-                current = start
-            }
-        }
-        return LayerTree.Path(segments)
-    }
-
-    /// The control points of the cubic Bézier equal to the quadratic from `start` through `control` to `end`
-    static func makeCubicControls(
-        from start: CGPoint,
-        quadControl control: CGPoint,
-        to end: CGPoint
-    ) -> (CGPoint, CGPoint) {
-        (
-            CGPoint(x: start.x + 2 / 3 * (control.x - start.x), y: start.y + 2 / 3 * (control.y - start.y)),
-            CGPoint(x: end.x + 2 / 3 * (control.x - end.x), y: end.y + 2 / 3 * (control.y - end.y))
-        )
-    }
-}
-
-private extension LayerTree.Point {
-    init(_ p: CGPoint) {
-        self.init(
-            p.x,
-            p.y
-        )
+        LayerTree.Path(BezierPath(self).elevatingQuadCurves())
     }
 }
 

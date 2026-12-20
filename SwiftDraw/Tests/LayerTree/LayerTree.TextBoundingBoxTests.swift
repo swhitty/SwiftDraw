@@ -27,6 +27,7 @@
 //
 //  3. This notice may not be removed or altered from any source distribution.
 
+import SwiftDrawBezierPath
 import Foundation
 import SwiftDrawDOM
 @testable import SwiftDraw
@@ -221,14 +222,14 @@ struct LayerTreeTextBoundingBoxTests {
         #expect(
             path.makePath().segments == [
                 .move(to: LayerTree.Point(0, 0)),
-                .cubic(
+                .curve(
                     to: LayerTree.Point(30, 0),
                     control1: LayerTree.Point(10, 20),
                     control2: LayerTree.Point(20, 20)
                 ),
                 .close,
                 // after a close the curve starts from the start of the subpath
-                .cubic(to: LayerTree.Point(6, 0), control1: LayerTree.Point(2, 2), control2: LayerTree.Point(4, 2)),
+                .curve(to: LayerTree.Point(6, 0), control1: LayerTree.Point(2, 2), control2: LayerTree.Point(4, 2)),
             ]
         )
     }

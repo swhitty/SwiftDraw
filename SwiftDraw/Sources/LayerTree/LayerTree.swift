@@ -29,6 +29,7 @@
 //  3. This notice may not be removed or altered from any source distribution.
 //
 
+import SwiftDrawBezierPath
 import SwiftDrawDOM
 
 enum LayerTree { /* namespace */  }
@@ -47,24 +48,8 @@ extension LayerTree {
         case invalid(String)
     }
 
-    struct Point: Hashable {
-        var x: Float
-        var y: Float
-
-        init(_ x: Float, _ y: Float) {
-            self.x = x
-            self.y = y
-        }
-
-        init(_ x: Int, _ y: Int) {
-            self.x = Float(x)
-            self.y = Float(y)
-        }
-
-        static var zero: Point {
-            return Point(0, 0)
-        }
-    }
+    /// A point, shared with SwiftDrawBezierPath so paths need no conversion.
+    typealias Point = SwiftDrawBezierPath.Point
 
     struct Size: Hashable {
         var width: Float
@@ -132,5 +117,20 @@ extension LayerTree {
         case copy
         case sourceIn /* R = S*Da */
         case destinationIn /* R = D*Sa */
+    }
+}
+
+extension LayerTree.Point {
+
+    init(_ x: LayerTree.Float, _ y: LayerTree.Float) {
+        self.init(x: x, y: y)
+    }
+
+    init(_ x: Int, _ y: Int) {
+        self.init(x: LayerTree.Float(x), y: LayerTree.Float(y))
+    }
+
+    static var zero: LayerTree.Point {
+        LayerTree.Point(0, 0)
     }
 }

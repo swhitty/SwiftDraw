@@ -29,6 +29,7 @@
 //  3. This notice may not be removed or altered from any source distribution.
 //
 
+import SwiftDrawBezierPath
 @testable import SwiftDraw
 import Testing
 
@@ -38,7 +39,7 @@ struct LayerTreePathSubpathTests {
     typealias Rect = LayerTree.Rect
 
     @Test
-    func ignoresRedundantMoves() {
+    func movesStartNewSubpathsAndRedundantMovesAreIgnored() {
         let path = LayerTree.Path([
             .move(to: Point(-50, -50)),
             .move(to: Point(100, 100)),
@@ -48,13 +49,10 @@ struct LayerTreePathSubpathTests {
             .line(to: Point(0, 200)),
         ])
 
-        #expect(path.subpaths.count == 1)
         #expect(
-            path.subpaths[0].segments == [
-                .move(to: Point(100, 100)),
-                .line(to: Point(200, 200)),
-                .move(to: Point(0, 0)),
-                .line(to: Point(0, 200)),
+            path.subpaths.map(\.segments) == [
+                [.move(to: Point(100, 100)), .line(to: Point(200, 200))],
+                [.move(to: Point(0, 0)), .line(to: Point(0, 200))],
             ]
         )
     }
@@ -74,7 +72,7 @@ struct LayerTreePathSubpathTests {
 
         #expect(path.subpaths.count == 2)
 
-        #expect(path.subpaths[0].segments.direction == .anticlockwise)
+        #expect(path.subpaths[0].direction == .anticlockwise)
         #expect(
             path.subpaths[0].segments == [
                 .move(to: Point(100, 100)),
@@ -84,7 +82,7 @@ struct LayerTreePathSubpathTests {
             ]
         )
 
-        #expect(path.subpaths[1].segments.direction == .clockwise)
+        #expect(path.subpaths[1].direction == .clockwise)
         #expect(
             path.subpaths[1].segments == [
                 .move(to: Point(100, 100)),

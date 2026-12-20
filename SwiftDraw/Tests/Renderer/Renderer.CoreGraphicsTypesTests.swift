@@ -26,6 +26,7 @@
 //  3. This notice may not be removed or altered from any source distribution.
 //
 
+import SwiftDrawBezierPath
 import Testing
 #if canImport(CoreGraphics)
 import CoreGraphics
@@ -112,8 +113,9 @@ struct RendererCoreGraphicsTypesTests {
 
     @Test func shapeLine() {
         let path = CGProvider().createPath(from: .line(between: [.zero, Point(10, 20), Point(30, 40)]))
-        let segments: [CGPath.Segment] = [.move(CGPoint(0, 0)), .line(CGPoint(10, 20)), .line(CGPoint(30, 40))]
-        #expect(path.segments() == segments)
+        let expected = CGMutablePath()
+        expected.addLines(between: [CGPoint(0, 0), CGPoint(10, 20), CGPoint(30, 40)])
+        #expect(path.makePath() == expected.makePath())
     }
 
     @Test func shapeRect() {
@@ -156,14 +158,14 @@ struct RendererCoreGraphicsTypesTests {
         expected.addLine(to: CGPoint(x: 20, y: 0))
         expected.closeSubpath()
 
-        #expect(path.segments() == expected.segments())
+        #expect(path.makePath() == expected.makePath())
     }
 
     @Test func shapePath() {
         let model = LayerTree.Path()
         model.segments.append(.move(to: Point(0, 0)))
         model.segments.append(.line(to: Point(100, 100)))
-        model.segments.append(.cubic(to: Point(100, 0), control1: Point(50, 75), control2: Point(150, 25)))
+        model.segments.append(.curve(to: Point(100, 0), control1: Point(50, 75), control2: Point(150, 25)))
         model.segments.append(.close)
 
         let expected = CGMutablePath()
@@ -191,17 +193,10 @@ struct RendererCoreGraphicsTypesTests {
         p2.addLine(to: CGPoint(x: 200, y: 200))
         p2.closeSubpath()
 
-        let segments = CGProvider().createPath(from: [p1, p2]).segments()
-        #expect(
-            segments == [
-                .move(CGPoint(x: 0, y: 0)),
-                .line(CGPoint(x: 100, y: 100)),
-                .close,
-                .move(CGPoint(x: 100, y: 0)),
-                .line(CGPoint(x: 200, y: 200)),
-                .close,
-            ]
-        )
+        let expected = CGMutablePath()
+        expected.addPath(p1)
+        expected.addPath(p2)
+        #expect(CGProvider().createPath(from: [p1, p2]).makePath() == expected.makePath())
     }
 
     //TODO: verify these within type provider

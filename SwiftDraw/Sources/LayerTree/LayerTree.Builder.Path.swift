@@ -31,6 +31,7 @@
 
 import SwiftDrawDOM
 import Foundation
+import SwiftDrawBezierPath
 
 //converts DOM.Path -> LayerTree.Path
 
@@ -40,18 +41,21 @@ extension LayerTree.Builder {
     typealias Point = LayerTree.Point
 
     static func createPath(from element: DOM.Path) throws -> LayerTree.Path {
-        let path = Path()
+        var path = BezierPath(capacity: element.segments.count)
         var state = PathState()
 
         for s in element.segments {
             // SVG 2 §9.5.3: a command after closepath starts a new subpath at the closed subpath's start
             if state.isClosed, !s.isMove {
-                path.segments.append(.move(to: state.location))
+                path.move(to: state.location)
             }
-            path.segments.append(contentsOf: try makeSegments(from: s, state: &state))
+            for segment in try makeSegments(from: s, state: &state) {
+                path.append(segment)
+            }
         }
 
-        return path
+        // the renderers draw cubics, so quadratic commands are drawn as the cubics they equal
+        return Path(path.elevatingQuadCurves())
     }
 
     /// The current point and the control point the next smooth curve reflects.
@@ -89,7 +93,7 @@ extension LayerTree.Builder {
             state.location = state.subpathStart
             state.isClosed = true
         case .cubic, .cubicSmooth:
-            if case let .cubic(_, _, control2)? = segments.last {
+            if case let .curve(_, _, control2)? = segments.last {
                 state.cubicControl = control2
             }
             state.location = segments.last?.location ?? point
@@ -201,12 +205,12 @@ extension LayerTree.Builder {
 
         switch space {
         case .relative:
-            return .cubic(
+            return .curve(
                 to: p.absolute(from: point),
                 control1: cp1.absolute(from: point),
                 control2: cp2.absolute(from: point)
             )
-        case .absolute: return .cubic(to: p, control1: cp1, control2: cp2)
+        case .absolute: return .curve(to: p, control1: cp1, control2: cp2)
         }
     }
 
@@ -231,12 +235,12 @@ extension LayerTree.Builder {
 
         switch space {
         case .relative:
-            return .cubic(
+            return .curve(
                 to: p.absolute(from: point),
                 control1: cp1,
                 control2: cp2.absolute(from: point)
             )
-        case .absolute: return .cubic(to: p, control1: cp1, control2: cp2)
+        case .absolute: return .curve(to: p, control1: cp1, control2: cp2)
         }
     }
 
@@ -251,26 +255,7 @@ extension LayerTree.Builder {
             cp1 = cp1.absolute(from: point)
         }
 
-        return createCubic(from: point, to: p, quadratic: cp1)
-    }
-
-    static func createCubic(from origin: Point, to final: Point, quadratic controlPoint: Point) -> Path.Segment {
-        //Approximate a quadratic curve using cubic curve.
-        //Converting the quadratic control point into 2 cubic control points
-
-        let ratio: LayerTree.Float = 2.0 / 3.0
-
-        let cp1 = Point(
-            origin.x + (controlPoint.x - origin.x) * ratio,
-            origin.y + (controlPoint.y - origin.y) * ratio
-        )
-
-        let cp2 = Point(
-            final.x + (controlPoint.x - final.x) * ratio,
-            final.y + (controlPoint.y - final.y) * ratio
-        )
-
-        return .cubic(to: final, control1: cp1, control2: cp2)
+        return .quadCurve(to: p, control: cp1)
     }
 
     /// `previous` is the control point of the previous quadratic (Q or T) command, or the current point.
@@ -282,7 +267,7 @@ extension LayerTree.Builder {
         guard case let .quadraticSmooth(x, y, space) = segment else { return nil }
 
         let final = space == .absolute ? Point(x, y) : Point(x, y).absolute(from: point)
-        return createCubic(from: point, to: final, quadratic: reflect(control, about: point))
+        return .quadCurve(to: final, control: reflect(control, about: point))
     }
 
     static func createArc(from segment: DOM.Path.Segment, last point: Point) -> [Path.Segment]? {
@@ -304,26 +289,6 @@ extension LayerTree.Builder {
             ry: ry,
             rotation: rotate
         )
-    }
-
-    static func makeArc(
-        from point: LayerTree.Point,
-        to destination: LayerTree.Point,
-        large: Bool,
-        sweep: Bool,
-        rx: LayerTree.Float,
-        ry: LayerTree.Float,
-        rotation: LayerTree.Float
-    ) -> [Path.Segment] {
-        makeCubic(
-            from: point,
-            to: destination,
-            large: large,
-            sweep: sweep,
-            rx: rx,
-            ry: ry,
-            rotation: rotation
-        ).map(LayerTree.Path.Segment.cubic)
     }
 
     static func createClose(from segment: DOM.Path.Segment) -> Path.Segment? {

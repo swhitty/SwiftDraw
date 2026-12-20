@@ -31,6 +31,7 @@
 
 import SwiftDrawDOM
 import Foundation
+import SwiftDrawBezierPath
 
 extension LayerTree.Builder {
 

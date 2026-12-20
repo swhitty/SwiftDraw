@@ -26,6 +26,7 @@
 //  3. This notice may not be removed or altered from any source distribution.
 //
 
+import SwiftDrawBezierPath
 import SwiftDrawDOM
 import Testing
 @testable import SwiftDraw
@@ -232,7 +233,7 @@ struct LayerTreeShapeTests {
 
         // a move, four sides, a cubic for each corner's quarter turn and a close
         #expect(shape.path.segments.count == 10)
-        #expect(shape.path.segments.count { if case .cubic = $0 { true } else { false } } == 4)
+        #expect(shape.path.segments.count { if case .curve = $0 { true } else { false } } == 4)
     }
 
     @Test

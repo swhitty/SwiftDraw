@@ -29,6 +29,7 @@
 //  3. This notice may not be removed or altered from any source distribution.
 //
 
+import SwiftDrawBezierPath
 @testable import SwiftDraw
 import Testing
 
@@ -49,37 +50,32 @@ struct LayerTreePathBoundsTests {
 
     @Test
     func boundsWithLines() {
-        var finder = LayerTree.Path.BoundsFinder()
-
-        finder.updateBounds(for: [
+        let path = LayerTree.Path([
             .move(to: Point(10, 10)),
             .line(to: Point(100, 100)),
             .line(to: Point(80, 102)),
         ])
 
-        #expect(finder.min == Point(10, 10))
-        #expect(finder.max == Point(100, 102))
+        #expect(path.bounds == Rect(x: 10, y: 10, width: 90, height: 92))
     }
 
     @Test
     func boundsWithCubic() {
-        var finder = LayerTree.Path.BoundsFinder()
-
-        finder.updateBounds(for: [
+        let bounds = LayerTree.Path([
             .move(to: Point(10, 10)),
             .line(to: Point(100, 100)),
-            .cubic(to: Point(75, 50), control1: Point(120, 100), control2: Point(120, 50)),
-        ])
+            .curve(to: Point(75, 50), control1: Point(120, 100), control2: Point(120, 50)),
+        ]).bounds
 
-        #expect(finder.min == Point(10, 10))
-        #expect(finder.max == Point(112.8, 100))
+        #expect(bounds.minX == 10)
+        #expect(bounds.minY == 10)
+        #expect(bounds.maxX.isApproximately(112.8, tolerance: 1e-9))
+        #expect(bounds.maxY == 100)
     }
 
     @Test
     func boundsWithClose() {
-        var finder = LayerTree.Path.BoundsFinder()
-
-        finder.updateBounds(for: [
+        let path = LayerTree.Path([
             .move(to: Point(10, 10)),
             .move(to: Point(50, 50)),
             .line(to: Point(100, 100)),
@@ -88,21 +84,12 @@ struct LayerTreePathBoundsTests {
             .line(to: Point(75, 0)),
         ])
 
-        #expect(finder.min == Point(50, 0))
-        #expect(finder.max == Point(100, 100))
+        #expect(path.bounds == Rect(x: 50, y: 0, width: 50, height: 100))
     }
 
     @Test
-    func endpointsIgnoreRedundantMoves() {
-        let path = LayerTree.Path([
-            .move(to: Point(-50, -50)),
-            .move(to: Point(0, 0)),
-            .move(to: Point(50, 10)),
-            .line(to: Point(300, 300)),
-            .line(to: Point(200, 15)),
-        ])
-
-        #expect(path.endpoints.start == Point(50, 10))
-        #expect(path.endpoints.end == Point(200, 15))
+    func emptyPathHasZeroBounds() {
+        #expect(LayerTree.Path().bounds == Rect(x: 0, y: 0, width: 0, height: 0))
+        #expect(LayerTree.Path([.move(to: Point(10, 10))]).bounds == Rect(x: 0, y: 0, width: 0, height: 0))
     }
 }

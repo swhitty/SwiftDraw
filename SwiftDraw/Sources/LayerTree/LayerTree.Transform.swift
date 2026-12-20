@@ -29,6 +29,8 @@
 //  3. This notice may not be removed or altered from any source distribution.
 //
 
+import SwiftDrawBezierPath
+
 #if canImport(Darwin)
 import Darwin
 #elseif canImport(Android)

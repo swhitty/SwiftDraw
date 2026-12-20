@@ -29,6 +29,7 @@
 //  3. This notice may not be removed or altered from any source distribution.
 //
 
+import SwiftDrawBezierPath
 import SwiftDrawDOM
 
 public struct SVGRenderer {
@@ -75,7 +76,11 @@ public struct SVGRenderer {
         case .line(let point):
             let point = formatter.format(point.x, point.y)
             return "L\(point)"
-        case .cubic(let p, let cp1, let cp2):
+        case .quadCurve(let p, let cp):
+            let p = formatter.format(p.x, p.y)
+            let cp = formatter.format(cp.x, cp.y)
+            return "Q\(cp) \(p)"
+        case .curve(let p, let cp1, let cp2):
             let p = formatter.format(p.x, p.y)
             let cp1 = formatter.format(cp1.x, cp1.y)
             let cp2 = formatter.format(cp2.x, cp2.y)
