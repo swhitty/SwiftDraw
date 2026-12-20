@@ -110,6 +110,7 @@ struct FontFaceTests {
         #expect(font.glyph(for: scalar) == nil)
     }
 
+    #if !canImport(CoreText)
     @Test
     func `reads simple glyph`() throws {
         let outline = try FontFace.load("Roboto-Regular.ttf").outline(for: "O")
@@ -142,6 +143,7 @@ struct FontFaceTests {
         #expect(outline.segments.first.map { if case .move = $0 { true } else { false } } == true)
         #expect(outline.segments.last == .close)
     }
+    #endif
 
     @Test
     func `reads a CFF font without its outlines`() throws {
@@ -155,7 +157,9 @@ struct FontFaceTests {
 
         let glyph = try #require(font.glyph(for: "A"))
         #expect(font.advance(of: glyph) == 600)
+        #if !canImport(CoreText)
         #expect(font.outline(of: glyph).isEmpty)
+        #endif
 
         let layout = font.layout("AB", size: 10)
         #expect(layout.glyphs.map(\.id) == ["A", "B"].compactMap { font.glyph(for: $0) })
@@ -179,7 +183,9 @@ struct FontFaceTests {
         let original = try FontFace.load("Roboto-Regular.ttf")
         #expect(font.postScriptName == original.postScriptName)
         #expect(font.outlineFormat == .trueType)
+        #if !canImport(CoreText)
         #expect(font.outline(for: "A") == original.outline(for: "A"))
+        #endif
     }
 
     // SwiftDraw decodes WOFF and WOFF2 only where there is Compression
@@ -189,7 +195,9 @@ struct FontFaceTests {
         let font = try FontFace.load(name)
         #expect(font.postScriptName != nil)
         #expect(font.glyph(for: "A") != nil)
+        #if !canImport(CoreText)
         #expect(!font.outline(for: "A").isEmpty)
+        #endif
     }
 
     @Test(arguments: ["A", "O", "W", "€", " "] as [Unicode.Scalar])
@@ -198,7 +206,9 @@ struct FontFaceTests {
         let woff2 = try FontFace.load("Silkscreen-Regular.woff2")
         #expect(woff2.glyphCount == ttf.glyphCount)
         #expect(woff2.glyph(for: scalar) == ttf.glyph(for: scalar))
+        #if !canImport(CoreText)
         #expect(woff2.outline(for: scalar) == ttf.outline(for: scalar))
+        #endif
         #expect(woff2.glyph(for: scalar).map(woff2.advance) == ttf.glyph(for: scalar).map(ttf.advance))
     }
     #endif
@@ -217,13 +227,17 @@ struct FontFaceTests {
 
         let font = try FontFace(data: slice)
         #expect(font.postScriptName == "RobotoRegular")
+        #if !canImport(CoreText)
         #expect(try font.outline(for: "O") == FontFace.load("Roboto-Regular.ttf").outline(for: "O"))
+        #endif
     }
 }
 
+#if !canImport(CoreText)
 struct Bounds: Equatable {
     var minX, minY, maxX, maxY: Double
 }
+#endif
 
 extension FontFace {
 
@@ -231,12 +245,15 @@ extension FontFace {
         try FontFace(data: Data(contentsOf: Bundle.test.url(forResource: name)))
     }
 
+    #if !canImport(CoreText)
     /// The outline of the glyph for a scalar, or of `.notdef` when the font has none
     func outline(for scalar: Unicode.Scalar) -> GlyphOutline {
         outline(of: glyph(for: scalar) ?? .notdef)
     }
+    #endif
 }
 
+#if !canImport(CoreText)
 extension GlyphOutline {
 
     var contourCount: Int {
@@ -262,3 +279,4 @@ extension GlyphOutline {
         return bounds
     }
 }
+#endif

@@ -29,6 +29,7 @@
 //  3. This notice may not be removed or altered from any source distribution.
 //
 
+#if !canImport(CoreText)
 /// The outline of a glyph, in font units with y up: closed contours of lines and quadratic curves.
 package struct GlyphOutline: Sequence, Hashable, Sendable {
 
@@ -71,3 +72,4 @@ package struct GlyphOutline: Sequence, Hashable, Sendable {
         segments.makeIterator()
     }
 }
+#endif

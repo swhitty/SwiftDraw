@@ -52,6 +52,15 @@ Left out:
    - `init(filename:in:)` is removed.
    - The doc comments' sentences about caching and sharing with SwiftUI, UIKit and AppKit are removed.
 
+4. Glyph outlines are compiled only where there is no CoreText, by `#if !canImport(CoreText)` … `#endif` around:
+   - `FontFace/GlyphOutline.swift`, the whole file, between its license header and its code
+   - `FontFace/FontFace+glyf.swift`, every member of its extension after `TrueTypeOutlines`, which stays so that
+     `outlineFormat` still reports `.trueType`
+   - `FontFace/FontFace.swift`, `outline(of:)` and its doc comment
+
+   SwiftDraw only outlines glyphs where CoreText can't, and Swift's metadata keeps unused code in Apple binaries even
+   with `-dead_strip`. The rest of `FontFace` (metrics, names, `cmap`, advances, `layout`) is compiled everywhere.
+
 Every other line is as upstream has it. SwiftDraw's `.swift-format` is the same as swift-woff2's, and `swift format`
 changes nothing in the copied files.
 
@@ -64,6 +73,13 @@ swift-woff2's `Tests/FontFace/*.swift` are copied to `SwiftDraw/Tests/WOFF/FontF
 2. In `FontFaceTests.swift`, `TrueType fonts report TrueType outlines` (its arguments include a WOFF2 file),
    `reads WOFF and WOFF2` and `WOFF2 reads the same glyphs as its TTF` are wrapped in `#if canImport(Compression)`,
    since SwiftDraw decodes WOFF and WOFF2 only there.
+3. Whatever reads outlines is wrapped in `#if !canImport(CoreText)`, like the code it tests (change 4): in
+   `FontFaceTests.swift` the outline tests, the `#expect` lines that compare outlines, and the `Bounds`,
+   `outline(for:)` and `GlyphOutline` helpers; in `FontFaceMalformedTests.swift` the outline reads and the
+   `reads a hand-built square` and `composite glyph that repeats itself stops` tests. Everything else runs on every
+   platform.
+4. `FontFaceCoreTextTests.swift`: `outline matches CoreText` and its `glyphs` arguments are removed, since outlines
+   are not compiled where CoreText is. swift-woff2's copy of that test checks every glyph against CoreText.
 
 `SwiftDraw/Tests/WOFF/FontFaceContentsOfTests.swift` is SwiftDraw's own, and tests the uncached
 `init(contentsOf:)` (change 3 above).
@@ -72,7 +88,7 @@ swift-woff2's `Tests/FontFace/*.swift` are copied to `SwiftDraw/Tests/WOFF/FontF
 
 1. Delete the copied files (everything in `WOFF/Sources` but `WOFFDecoder.swift`), and copy the files above from the
    new swift-woff2 commit.
-2. Apply the `public` → `package` rewrite (change 1) and re-apply changes 2 and 3.
+2. Apply the `public` → `package` rewrite (change 1) and re-apply changes 2 to 4.
 3. Copy `Tests/FontFace/*.swift` to `SwiftDraw/Tests/WOFF/FontFace` and re-apply the test changes.
 4. Check that the only differences from upstream are these changes, then update the commit at the top of this file.
 5. `swift test` on macOS and `./container-run-tests.sh` on Linux, and `swiftdraw-diff compare` for the WOFF samples.

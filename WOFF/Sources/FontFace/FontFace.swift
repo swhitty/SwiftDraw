@@ -249,6 +249,7 @@ package struct FontFace: Sendable {
         return storage.withReader { $0.uint16(at: offset) }
     }
 
+    #if !canImport(CoreText)
     /// The outline of a glyph, in font units with y up. The components of a composite glyph are placed by their
     /// offsets and transforms. Empty for a glyph with no outline, like a space, or one the font doesn't have, and for
     /// every glyph of a font whose ``outlineFormat`` is not ``OutlineFormat/trueType``: CFF and bitmap outlines are not
@@ -268,6 +269,7 @@ package struct FontFace: Sendable {
         }
         return GlyphOutline(segments: segments)
     }
+    #endif
 
     /// Lays out `text` on one line: each Unicode scalar becomes the glyph `cmap` maps it to, placed after the last
     /// by its advance width. There is no kerning, no ligatures or other GSUB/GPOS features, no mark positioning and

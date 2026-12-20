@@ -41,6 +41,7 @@ extension FontFace {
         let isLongLoca: Bool
     }
 
+    #if !canImport(CoreText)
     /// A limit on the work one outline can take. A composite glyph's components can themselves be composites that
     /// repeat a glyph many times, so a malformed font could ask for far more than the depth limit alone prevents.
     struct OutlineBudget {
@@ -311,4 +312,5 @@ extension FontFace {
             guard flags & 0x0020 != 0 else { return }  // MORE_COMPONENTS
         }
     }
+    #endif
 }

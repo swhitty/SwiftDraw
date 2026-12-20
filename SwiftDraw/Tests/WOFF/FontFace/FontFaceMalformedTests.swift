@@ -43,7 +43,9 @@ struct FontFaceMalformedTests {
         guard let font = try? FontFace(data: data.prefix(data.count * percent / 100)) else { return }
         let glyph = font.glyph(for: scalar) ?? .notdef
         _ = font.advance(of: glyph)
+        #if !canImport(CoreText)
         _ = font.outline(of: glyph)
+        #endif
         _ = font.layout(String(scalar))
     }
 
@@ -119,7 +121,9 @@ struct FontFaceMalformedTests {
         #expect(font.postScriptName == "RobotoRegular")
         let glyph = try #require(font.glyph(for: "A"))
         #expect(font.advance(of: glyph) > 0)
+        #if !canImport(CoreText)
         #expect(font.outline(of: glyph).isEmpty)
+        #endif
         #expect(font.layout("AO").glyphs.count == 2)
     }
 
@@ -132,6 +136,7 @@ struct FontFaceMalformedTests {
         }
     }
 
+    #if !canImport(CoreText)
     @Test
     func `reads a hand-built square`() throws {
         let font = try FontFace(data: TestFont(glyphs: [[], .square]).data)
@@ -146,15 +151,19 @@ struct FontFaceMalformedTests {
             ]
         )
     }
+    #endif
 
     @Test
     func `glyph the font doesn't have reads as empty`() throws {
         let font = try FontFace.load("Roboto-Regular.ttf")
         let glyph = GlyphID(UInt16(font.glyphCount))
         #expect(font.advance(of: glyph) == 0)
+        #if !canImport(CoreText)
         #expect(font.outline(of: glyph).isEmpty)
+        #endif
     }
 
+    #if !canImport(CoreText)
     @Test
     func `composite glyph that repeats itself stops`() throws {
         // glyph 0 is 64 copies of itself: nested 8 deep that would be 64^8 components to place
@@ -168,6 +177,7 @@ struct FontFaceMalformedTests {
 
         #expect(font.outline(of: .notdef).isEmpty)
     }
+    #endif
 
     @Test
     func `format 12 cmap claiming more groups than it has`() throws {

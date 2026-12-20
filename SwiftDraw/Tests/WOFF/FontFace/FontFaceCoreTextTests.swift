@@ -61,37 +61,12 @@ struct FontFaceCoreTextTests {
             #expect(xHeight == Int(CTFontGetXHeight(ctFont).rounded()))
         }
     }
-
-    @Test(arguments: glyphs)
-    func `outline matches CoreText`(name: String, glyph: UInt16) throws {
-        let font = try FontFace.load(name)
-        let ctFont = try makeCTFont(name, size: font.unitsPerEm)
-        var expected = [GlyphOutline.Segment]()
-        CTFontCreatePathForGlyph(ctFont, glyph, nil)?.applyWithBlock { element in
-            let p = element.pointee.points
-            func point(_ index: Int) -> GlyphOutline.Point {
-                GlyphOutline.Point(x: p[index].x, y: p[index].y)
-            }
-            switch element.pointee.type {
-            case .moveToPoint: expected.append(.move(to: point(0)))
-            case .addLineToPoint: expected.append(.line(to: point(0)))
-            case .addQuadCurveToPoint: expected.append(.quadratic(control: point(0), to: point(1)))
-            case .closeSubpath: expected.append(.close)
-            default: Issue.record("unexpected cubic in glyph \(glyph)")
-            }
-        }
-        #expect(font.outline(of: GlyphID(glyph)).segments == expected)
-    }
 }
 
 private let fonts: [(String, Int)] = [
     ("Roboto-Regular.ttf", 1250),
     ("Silkscreen-Regular.ttf", 220),
 ]
-
-private let glyphs: [(String, UInt16)] = fonts.flatMap { name, count in
-    (0..<count).map { (name, UInt16($0)) }
-}
 
 private func makeCTFont(_ name: String, size: Int) throws -> CTFont {
     let data = try Data(contentsOf: Bundle.test.url(forResource: name))
