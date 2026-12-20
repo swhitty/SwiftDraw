@@ -163,6 +163,29 @@ jobs:
       - name: Build
         run: swift build --swift-sdk aarch64-unknown-linux-android24
 
+  # the Swift Package Index builds Wasm with `swift build --swift-sdk swift-6.4.x-RELEASE_wasm`
+  wasi_swift_6_4:
+    runs-on: ubuntu-latest
+    # a Swift SDK must match the compiler's version exactly
+    container: swift:6.4.4
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Version
+        run: swift --version
+      - name: Install SDK
+        # download with curl: swift sdk install aborts on exit after a remote download in 6.4.4
+        run: |
+          apt-get update && apt-get install -y curl
+          curl -sSL -o /tmp/wasm-sdk.tar.gz https://download.swift.org/swift-6.4.4-release/wasm-sdk/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE_wasm.artifactbundle.tar.gz
+          echo "01e9c7af493f398d545050d5279901fff0fd9f3d0bd2fb345fd5ea862063a734  /tmp/wasm-sdk.tar.gz" | sha256sum -c
+          swift sdk install /tmp/wasm-sdk.tar.gz
+      - name: Build
+        run: swift build --swift-sdk swift-6.4.4-RELEASE_wasm
+      - name: Build Tests
+        # the default build system leaves FoundationXML out of the test runner's link
+        run: swift build --swift-sdk swift-6.4.4-RELEASE_wasm --build-tests --build-system native
+
   windows_swift_6_4:
     runs-on: windows-latest
     timeout-minutes: 15
