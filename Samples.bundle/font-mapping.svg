@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 200">
+  <!-- The Examples gallery maps these families with SVGFonts; other renderers use their own fonts -->
+  <rect width="500" height="200" fill="snow" />
+  <text x="30" y="60" font-family="sans-serif" font-size="28" fill="#333">sans-serif: Silkscreen</text>
+  <text x="30" y="115" font-family="cursive" font-size="28" fill="#333">cursive: Playwrite</text>
+  <text x="30" y="170" font-family="Brand, serif" font-size="28" fill="#333">Brand: cursive</text>
+</svg>
