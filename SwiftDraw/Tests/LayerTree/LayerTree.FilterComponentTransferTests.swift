@@ -169,7 +169,7 @@ struct LayerTreeFilterComponentTransferTests {
 
     @Test(
         arguments: [
-            (DOM.Filter.TransferFunction.identity, Float(0.3), Float(0.3)),
+            (DOM.Filter.TransferFunction.identity, LayerTree.Float(0.3), LayerTree.Float(0.3)),
             (.table([]), 0.3, 0.3),
             (.table([0.2]), 0.9, 0.2),
             (.table([0, 1, 0]), 0.25, 0.5),
@@ -184,9 +184,9 @@ struct LayerTreeFilterComponentTransferTests {
             // pow(0, -1) is infinite: clamped
             (.gamma(amplitude: 1, exponent: -1, offset: 0), 0, 1),
             (.gamma(amplitude: 0, exponent: -1, offset: 0), 0, 0),
-        ] as [(DOM.Filter.TransferFunction, Float, Float)]
+        ] as [(DOM.Filter.TransferFunction, LayerTree.Float, LayerTree.Float)]
     )
-    func transferFunction(function: DOM.Filter.TransferFunction, value: Float, expected: Float) {
+    func transferFunction(function: DOM.Filter.TransferFunction, value: LayerTree.Float, expected: LayerTree.Float) {
         #expect(abs(function.evaluate(value) - expected) < 0.0001)
     }
 }

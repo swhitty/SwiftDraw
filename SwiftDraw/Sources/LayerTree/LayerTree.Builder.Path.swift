@@ -258,7 +258,7 @@ extension LayerTree.Builder {
         //Approximate a quadratic curve using cubic curve.
         //Converting the quadratic control point into 2 cubic control points
 
-        let ratio = Float(2.0 / 3.0)
+        let ratio: LayerTree.Float = 2.0 / 3.0
 
         let cp1 = Point(
             origin.x + (controlPoint.x - origin.x) * ratio,
@@ -300,9 +300,9 @@ extension LayerTree.Builder {
             to: p,
             large: large,
             sweep: sweep,
-            rx: LayerTree.Float(rx),
-            ry: LayerTree.Float(ry),
-            rotation: LayerTree.Float(rotate)
+            rx: rx,
+            ry: ry,
+            rotation: rotate
         )
     }
 

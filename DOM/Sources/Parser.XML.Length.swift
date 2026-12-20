@@ -55,9 +55,9 @@ package extension XMLParser {
         if scanner.scanStringIfPossible("%") {
             guard scanner.isEOF else { throw XMLParser.Error.invalid }
             guard let viewport = lengthContext.viewports.last else {
-                return DOM.Coordinate(number)
+                return number
             }
-            return DOM.Coordinate(number / 100) * viewport.reference(for: direction)
+            return (number / 100) * viewport.reference(for: direction)
         }
 
         let unit = scanner.scanUnit()
@@ -66,13 +66,13 @@ package extension XMLParser {
 
         switch unit {
         case .em:
-            return DOM.Coordinate(number) * lengthContext.fontSize
+            return number * lengthContext.fontSize
         case .ex:
-            return DOM.Coordinate(number) * lengthContext.fontSize / 2
+            return number * lengthContext.fontSize / 2
         case let unit?:
-            return DOM.Coordinate(number.apply(unit: unit))
+            return number.apply(unit: unit)
         case nil:
-            return DOM.Coordinate(number)
+            return number
         }
     }
 

@@ -210,7 +210,7 @@ struct FilterBitmapTests {
     func colorMatrix() {
         let source = FilterBitmap.make([[red, [0, 0, 0, 3], clear]])
         // Figma's hard alpha: any coverage becomes opaque black
-        let hardAlpha: [Float] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 127, 0]
+        let hardAlpha: [LayerTree.Float] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 127, 0]
         #expect(
             FilterBitmap.colorMatrix(source, matrix: hardAlpha, linear: false).row(0) == [
                 [0, 0, 0, 255], [0, 0, 0, 255], clear,
@@ -239,7 +239,7 @@ struct FilterBitmapTests {
             ) == [128, 0, 0, 128]
         )
         // an alpha offset gives transparent pixels black coverage
-        let opaque: [Float] = [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 1]
+        let opaque: [LayerTree.Float] = [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 1]
         #expect(
             FilterBitmap.colorMatrix(FilterBitmap.make([[clear]]), matrix: opaque, linear: false).pixel(x: 0, y: 0) == [
                 0, 0, 0, 255,
@@ -289,9 +289,8 @@ struct FilterBitmapTests {
     func clipToRotatedSubregion() {
         var bitmap = FilterBitmap.flood(width: 5, height: 5, color: SIMD4(1, 1, 1, 1))
         // 45° about the bitmap centre: a diamond
-        // Float overloads of cos and sin are missing on Android and Windows
-        let cosine = Float(cos(Double.pi / 4))
-        let sine = Float(sin(Double.pi / 4))
+        let cosine = cos(Double.pi / 4)
+        let sine = sin(Double.pi / 4)
         let rotate = LayerTree.Transform.Matrix(a: cosine, b: sine, c: -sine, d: cosine, tx: 0, ty: 0)
         let transform = rotate.concatenated(LayerTree.Transform.Matrix(a: 1, b: 0, c: 0, d: 1, tx: 2.5, ty: 2.5))
         bitmap.clip(to: LayerTree.Rect(x: -1.5, y: -1.5, width: 3, height: 3), transform: transform)
@@ -352,7 +351,7 @@ struct FilterBitmapTests {
             ]
         )
 
-        var deviations = [(Float, Float)]()
+        var deviations = [(LayerTree.Float, LayerTree.Float)]()
         let environment = LayerTree.FilterLayer.Environment(
             transform: LayerTree.Transform.Matrix(a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0),
             blur: { _, x, y in deviations.append((x, y)) }
@@ -376,7 +375,7 @@ struct FilterBitmapTests {
                 primitive(.offset(dx: 1, dy: 1), [.primitive(0)], region),
             ]
         )
-        var deviations = [(Float, Float)]()
+        var deviations = [(LayerTree.Float, LayerTree.Float)]()
         let environment = LayerTree.FilterLayer.Environment(
             transform: LayerTree.Transform.Matrix(a: 2, b: 0, c: 0, d: -2, tx: 0, ty: 8),
             blur: { _, x, y in deviations.append((x, y)) }
@@ -433,9 +432,9 @@ struct FilterBitmapTests {
             (-1, 1, 4, 2),
             (1, -1, 2, 4),
             (-1, -1, 4, 4),
-        ] as [(Float, Float, Int, Int)]
+        ] as [(LayerTree.Float, LayerTree.Float, Int, Int)]
     )
-    func evaluateConvolveMatrixFollowsFlippedAxes(scaleX: Float, scaleY: Float, x: Int, y: Int) {
+    func evaluateConvolveMatrixFollowsFlippedAxes(scaleX: LayerTree.Float, scaleY: LayerTree.Float, x: Int, y: Int) {
         let matrix = LayerTree.FilterLayer.ConvolveMatrix(
             orderX: 3,
             orderY: 3,

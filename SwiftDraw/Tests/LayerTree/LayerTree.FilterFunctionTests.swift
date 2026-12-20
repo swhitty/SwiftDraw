@@ -50,9 +50,9 @@ struct LayerTreeFilterFunctionTests {
             ("blur(1mm)", 96 / 25.4),
             ("blur(0.5em)", 5),
             ("blur(1ex)", 5),
-        ] as [(String, Float)]
+        ] as [(String, LayerTree.Float)]
     )
-    func blur(function: String, stdDeviation: Float) throws {
+    func blur(function: String, stdDeviation: LayerTree.Float) throws {
         let filter = try #require(makeFilterLayers(rect: function).first)
         #expect(filter.region == Self.blurRegion)
         #expect(
@@ -85,9 +85,9 @@ struct LayerTreeFilterFunctionTests {
                 ]
             ),
             ("sepia(0)", DOM.Filter.ColorMatrix.identity),
-        ] as [(String, [Float])]
+        ] as [(String, [LayerTree.Float])]
     )
-    func colorMatrix(function: String, matrix: [Float]) throws {
+    func colorMatrix(function: String, matrix: [LayerTree.Float]) throws {
         let filter = try #require(makeFilterLayers(rect: function).first)
         #expect(filter.region.isClose(to: Self.region))
         #expect(filter.primitives.count == 1)
@@ -149,15 +149,15 @@ struct LayerTreeFilterFunctionTests {
                 "drop-shadow(-1 -2 1 rgba(255, 0, 0, 0.5))", "blue", .rgba(r: 1, g: 0, b: 0, a: 0.5, space: .srgb), -1,
                 -2, 1
             ),
-        ] as [(String, String?, LayerTree.Color, Float, Float, Float)]
+        ] as [(String, String?, LayerTree.Color, LayerTree.Float, LayerTree.Float, LayerTree.Float)]
     )
     func dropShadow(
         function: String,
         color: String?,
         flood: LayerTree.Color,
-        dx: Float,
-        dy: Float,
-        stdDeviation: Float
+        dx: LayerTree.Float,
+        dy: LayerTree.Float,
+        stdDeviation: LayerTree.Float
     ) throws {
         let attribute = color.map { #"color="\#($0)" "# } ?? ""
         let filter = try #require(makeFilterLayers(rect: function, attributes: attribute).first)

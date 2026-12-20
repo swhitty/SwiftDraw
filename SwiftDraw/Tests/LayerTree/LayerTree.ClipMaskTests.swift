@@ -86,10 +86,10 @@ struct LayerTreeClipMaskTests {
 
     private func assertRect(
         _ rect: LayerTree.Rect?,
-        _ x: Float,
-        _ y: Float,
-        _ w: Float,
-        _ h: Float,
+        _ x: LayerTree.Float,
+        _ y: LayerTree.Float,
+        _ w: LayerTree.Float,
+        _ h: LayerTree.Float,
         sourceLocation: SourceLocation = #_sourceLocation
     ) {
         guard let rect else {

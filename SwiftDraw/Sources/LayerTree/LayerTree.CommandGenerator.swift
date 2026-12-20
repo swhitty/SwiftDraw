@@ -1049,10 +1049,10 @@ extension LayerTree.FilterResolver {
             return rect
         }
 
-        var x = primitive.x.map { units.x + LayerTree.Float($0) * units.width } ?? rect.x
-        var y = primitive.y.map { units.y + LayerTree.Float($0) * units.height } ?? rect.y
-        var width = primitive.width.map { LayerTree.Float($0) * units.width } ?? rect.width
-        var height = primitive.height.map { LayerTree.Float($0) * units.height } ?? rect.height
+        var x = primitive.x.map { units.x + $0 * units.width } ?? rect.x
+        var y = primitive.y.map { units.y + $0 * units.height } ?? rect.y
+        var width = primitive.width.map { $0 * units.width } ?? rect.width
+        var height = primitive.height.map { $0 * units.height } ?? rect.height
         if !x.isFinite { x = rect.x }
         if !y.isFinite { y = rect.y }
         if !width.isFinite { width = rect.width }
@@ -1216,7 +1216,7 @@ extension LayerTree.FilterResolver {
                 baseFrequencyX: turbulence.baseFrequencyX,
                 baseFrequencyY: turbulence.baseFrequencyY,
                 numOctaves: max(0, turbulence.numOctaves),
-                seed: Int(max(-2_147_483_648, min(Double(seed), 2_147_483_647))),
+                seed: Int(max(-2_147_483_648, min(seed, 2_147_483_647))),
                 isFractalNoise: turbulence.type == .fractalNoise,
                 stitchTiles: turbulence.stitchTiles
             )
@@ -1239,7 +1239,7 @@ extension LayerTree.FilterResolver {
         else {
             return .flood(.none)
         }
-        var divisor: Float
+        var divisor: LayerTree.Float
         if let value = matrix.divisor {
             divisor = value
         } else {
@@ -1415,13 +1415,13 @@ extension LayerTree.Color {
 
     /// The sRGB transfer curve, from encoded to linear light.
     static func linear(_ v: LayerTree.Float) -> LayerTree.Float {
-        v <= 0.04045 ? v / 12.92 : LayerTree.Float(pow(Double((v + 0.055) / 1.055), 2.4))
+        v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
     }
 
     /// The sRGB transfer curve, from linear light to encoded. Clamped to 0...1.
     static func encode(_ v: LayerTree.Float) -> LayerTree.Float {
         let c = min(1, max(0, v))
-        return c <= 0.0031308 ? c * 12.92 : LayerTree.Float(1.055 * pow(Double(c), 1 / 2.4) - 0.055)
+        return c <= 0.0031308 ? c * 12.92 : 1.055 * pow(c, 1 / 2.4) - 0.055
     }
 
     /// Display P3 shares sRGB's transfer curve: convert through linear light. Clamped to 0...1.

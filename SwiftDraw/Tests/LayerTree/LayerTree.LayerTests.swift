@@ -63,6 +63,38 @@ struct LayerTreeLayerTests {
     }
 
     @Test
+    func deeplyNestedLayersAreReleasedWithoutOverflowingTheStack() async {
+        weak var top: Layer?
+        do {
+            var root = Layer()
+            for _ in 0..<100_000 {
+                let parent = Layer()
+                parent.opacity = 0.5
+                parent.contents = [.layer(root)]
+                root = parent
+            }
+            top = root
+        }
+        #expect(top == nil)
+    }
+
+    @Test
+    func releasingParentKeepsContentsOfSharedChildLayers() {
+        let shared = Layer()
+        let grandchild = Layer()
+        grandchild.opacity = 0.5
+        grandchild.contents = [.mockImage]
+        shared.contents = [.layer(grandchild), .mockImage]
+
+        var parent: Layer? = Layer()
+        parent?.contents = [.layer(shared)]
+        parent = nil
+
+        #expect(shared.contents == [.layer(grandchild), .mockImage])
+        #expect(grandchild.contents == [.mockImage])
+    }
+
+    @Test
     func contentsTextEquality() {
         let c1 = Contents.text("Charlie", .zero, .normal)
         let c2 = Contents.text("Ida", .zero, .normal)

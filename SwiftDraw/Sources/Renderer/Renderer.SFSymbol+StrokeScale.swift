@@ -165,7 +165,7 @@ enum StrokeWidthScaler {
     private static func multiply(_ value: DOM.DashLength, by scale: SFSymbolRenderer.StrokeWidthScale) -> DOM.DashLength
     {
         func multiply(_ value: DOM.Float) -> DOM.Float {
-            DOM.Float(Double(value) * scale.multiplier)
+            value * scale.multiplier
         }
         switch value {
         case .absolute(let v): return .absolute(multiply(v))

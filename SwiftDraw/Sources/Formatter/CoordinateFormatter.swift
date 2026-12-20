@@ -61,26 +61,11 @@ struct CoordinateFormatter {
         return formatValue(Double(length))
     }
 
-    func format(_ coordinate: DOM.Coordinate?) -> String? {
-        guard let coordinate = coordinate else {
-            return nil
-        }
-        return formatValue(Double(coordinate))
-    }
-
     func format(_ coordinate: Double?) -> String? {
         guard let coordinate = coordinate else {
             return nil
         }
         return formatValue(coordinate)
-    }
-
-    func format(_ coordinates: DOM.Coordinate..., precision: Precision? = nil) -> String {
-        let precision = precision ?? self.precision
-        return
-            coordinates
-            .map { formatValue(Double($0), precision: precision) }
-            .joined(separator: delimeter.rawValue)
     }
 
     func format(_ coordinates: Double..., precision: Precision? = nil) -> String {

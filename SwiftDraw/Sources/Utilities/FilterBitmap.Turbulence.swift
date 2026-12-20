@@ -55,19 +55,19 @@ extension FilterBitmap {
 
         let noise = PerlinNoise(seed: turbulence.seed)
         let parameters = PerlinNoise.Parameters(
-            baseFrequencyX: Double(turbulence.baseFrequencyX),
-            baseFrequencyY: Double(turbulence.baseFrequencyY),
+            baseFrequencyX: turbulence.baseFrequencyX,
+            baseFrequencyY: turbulence.baseFrequencyY,
             numOctaves: Swift.min(turbulence.numOctaves, maxTurbulenceOctaves),
             isFractalNoise: turbulence.isFractalNoise,
             stitchTile: turbulence.stitchTiles
-                ? (Double(tile.x), Double(tile.y), Double(tile.width), Double(tile.height)) : nil
+                ? (tile.x, tile.y, tile.width, tile.height) : nil
         )
         let isFractal = turbulence.isFractalNoise
         let encoding = encodingTable
 
         // user space moves by (a, b) a pixel along a row and (c, d) a row down
-        let a = Double(inverse.a), b = Double(inverse.b), c = Double(inverse.c), d = Double(inverse.d)
-        let tx = Double(inverse.tx), ty = Double(inverse.ty)
+        let a = inverse.a, b = inverse.b, c = inverse.c, d = inverse.d
+        let tx = inverse.tx, ty = inverse.ty
 
         result.pixels.withUnsafeMutableBytes { dst in
             guard let out = dst.baseAddress else { return }

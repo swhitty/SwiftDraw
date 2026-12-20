@@ -67,9 +67,9 @@ struct LayerTreeConditionalProcessingTests {
                 #"<g systemLanguage="fr"><rect width="1" height="1"/></g><g><rect width="2" height="1"/><rect width="3" height="1"/></g>"#,
                 [2, 3]
             ),
-        ] as [(String, [Float])]
+        ] as [(String, [LayerTree.Float])]
     )
-    func switchSelectsFirstPassingChild(_ children: String, _ widths: [Float]) throws {
+    func switchSelectsFirstPassingChild(_ children: String, _ widths: [LayerTree.Float]) throws {
         let svg = try parse("<switch>\(children)</switch>")
         #expect(rectWidths(svg, languages: ["en-US"]) == widths)
     }
@@ -167,13 +167,13 @@ struct LayerTreeConditionalProcessingTests {
     }
 
     /// The widths of the rects drawn, in document order.
-    private func rectWidths(_ svg: DOM.SVG, languages: [String]) -> [Float] {
-        var result = [Float]()
+    private func rectWidths(_ svg: DOM.SVG, languages: [String]) -> [LayerTree.Float] {
+        var result = [LayerTree.Float]()
         var stack = [LayerTree.Builder(svg: svg, languages: languages).makeLayer()]
         while let layer = stack.popLast() {
             for content in layer.contents {
                 if case .shape(.rect(let rect, _), _, _) = content {
-                    result.append(Float(rect.size.width))
+                    result.append(LayerTree.Float(rect.size.width))
                 }
             }
             for case .layer(let child) in layer.contents.reversed() {

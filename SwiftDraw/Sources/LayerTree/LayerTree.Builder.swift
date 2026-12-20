@@ -122,7 +122,7 @@ extension LayerTree {
             let rootTransform = Builder.createTransforms(
                 from: attributes.transform ?? [],
                 origin: attributes.transformOrigin ?? .init(x: .fraction(0.5), y: .fraction(0.5)),
-                viewport: LayerTree.Size(LayerTree.Float(svg.width), LayerTree.Float(svg.height))
+                viewport: LayerTree.Size(svg.width, svg.height)
             )
             l.transform =
                 rootTransform
@@ -205,7 +205,7 @@ extension LayerTree {
         ) -> (
             viewBox: DOM.SVG.ViewBox, sx: LayerTree.Float, sy: LayerTree.Float, tx: LayerTree.Float, ty: LayerTree.Float
         ) {
-            var box = DOM.SVG.ViewBox(x: 0, y: 0, width: .init(width), height: .init(height))
+            var box = DOM.SVG.ViewBox(x: 0, y: 0, width: width, height: height)
             if let viewBox, viewBox.x.isFinite, viewBox.y.isFinite,
                 viewBox.width.isFinite, viewBox.height.isFinite,
                 viewBox.width > 0, viewBox.height > 0
@@ -219,14 +219,14 @@ extension LayerTree {
             let fit = (preserveAspectRatio ?? .default).fit(
                 contentWidth: box.width,
                 contentHeight: box.height,
-                viewportWidth: .init(width),
-                viewportHeight: .init(height)
+                viewportWidth: width,
+                viewportHeight: height
             )
             // the free space of an exact fit is only rounding noise
             let tx = abs(fit.tx) < 1e-4 ? 0 : fit.tx
             let ty = abs(fit.ty) < 1e-4 ? 0 : fit.ty
             guard [fit.sx, fit.sy, tx, ty].allSatisfy(\.isFinite), fit.sx > 0, fit.sy > 0 else {
-                return (DOM.SVG.ViewBox(x: 0, y: 0, width: .init(width), height: .init(height)), 1, 1, 0, 0)
+                return (DOM.SVG.ViewBox(x: 0, y: 0, width: width, height: height), 1, 1, 0, 0)
             }
             return (box, fit.sx, fit.sy, tx, ty)
         }
@@ -248,8 +248,8 @@ extension LayerTree {
             return LayerTree.Rect(
                 x: fit.viewBox.x - fit.tx / fit.sx,
                 y: fit.viewBox.y - fit.ty / fit.sy,
-                width: LayerTree.Float(width) / fit.sx,
-                height: LayerTree.Float(height) / fit.sy
+                width: width / fit.sx,
+                height: height / fit.sy
             )
         }
 
@@ -542,10 +542,10 @@ extension LayerTree {
 
         func makeFilterRegion(for filter: DOM.Filter) -> FilterRegion {
             FilterRegion(
-                x: filter.x.map { Float($0) },
-                y: filter.y.map { Float($0) },
-                width: filter.width.map { Float($0) },
-                height: filter.height.map { Float($0) },
+                x: filter.x,
+                y: filter.y,
+                width: filter.width,
+                height: filter.height,
                 units: filter.filterUnits == .userSpaceOnUse ? .userSpaceOnUse : .objectBoundingBox,
                 primitiveUnits: filter.primitiveUnits == .objectBoundingBox ? .objectBoundingBox : .userSpaceOnUse
             )
@@ -609,8 +609,8 @@ extension LayerTree.Builder {
             w = viewBox.width
             h = viewBox.height
         } else {
-            w = LayerTree.Float(svg.width)
-            h = LayerTree.Float(svg.height)
+            w = svg.width
+            h = svg.height
         }
         return ((w * w + h * h) / 2).squareRoot()
     }
@@ -1115,10 +1115,10 @@ extension LayerTree.Builder {
     /// defined in, or the root's when that is unknown.
     func userSpaceViewport(_ viewport: SwiftDrawDOM.XMLParser.Viewport?) -> LayerTree.Size {
         if let viewport {
-            return LayerTree.Size(LayerTree.Float(viewport.width), LayerTree.Float(viewport.height))
+            return LayerTree.Size(viewport.width, viewport.height)
         }
         return svg.viewBox.map { LayerTree.Size($0.width, $0.height) }
-            ?? LayerTree.Size(LayerTree.Float(svg.width), LayerTree.Float(svg.height))
+            ?? LayerTree.Size(svg.width, svg.height)
     }
 
     /// Resolves gradient geometry inherited along an href chain. Under objectBoundingBox the
@@ -1162,7 +1162,7 @@ extension LayerTree.Builder {
                 let coordinate = value(source)
             else { return nil }
             let isPercentage = percentageAttributes(source).contains(key)
-            return isPercentage ? scale(LayerTree.Float(coordinate), by: length) : LayerTree.Float(coordinate)
+            return isPercentage ? scale(coordinate, by: length) : coordinate
         }
     }
 
@@ -1498,37 +1498,37 @@ extension LayerTree.Builder {
         switch dom {
         case let .matrix(a, b, c, d, e, f):
             let matrix = LayerTree.Transform.Matrix(
-                a: Float(a),
-                b: Float(b),
-                c: Float(c),
-                d: Float(d),
-                tx: Float(e),
-                ty: Float(f)
+                a: a,
+                b: b,
+                c: c,
+                d: d,
+                tx: e,
+                ty: f
             )
             return [.matrix(matrix)]
 
         case let .translate(tx, ty):
-            return [.translate(tx: Float(tx), ty: Float(ty))]
+            return [.translate(tx: tx, ty: ty)]
 
         case let .scale(sx, sy):
-            return [.scale(sx: Float(sx), sy: Float(sy))]
+            return [.scale(sx: sx, sy: sy)]
 
         case .rotate(let angle):
-            let radians = Float(angle) * Float.pi / 180.0
+            let radians = angle * .pi / 180.0
             return [.rotate(radians: radians)]
 
         case let .rotatePoint(angle, cx, cy):
-            let radians = Float(angle) * Float.pi / 180.0
+            let radians = angle * .pi / 180.0
             let t1 = LayerTree.Transform.translate(tx: cx, ty: cy)
             let t2 = LayerTree.Transform.rotate(radians: radians)
             let t3 = LayerTree.Transform.translate(tx: -cx, ty: -cy)
             return [t1, t2, t3]
 
         case let .skewX(angle):
-            let radians = Float(angle) * Float.pi / 180.0
+            let radians = angle * .pi / 180.0
             return [.skewX(angle: radians)]
         case let .skewY(angle):
-            let radians = Float(angle) * Float.pi / 180.0
+            let radians = angle * .pi / 180.0
             return [.skewY(angle: radians)]
         }
     }

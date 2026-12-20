@@ -200,7 +200,7 @@ struct ParserXMLFilterTests {
         element.children = [
             .makeElement("feOffset", ["dx": "2", "dy": "-3.5", "in": "SourceAlpha", "result": "o"]),
             .makeElement("feOffset", ["dy": "4"]),
-            .makeElement("feOffset", ["dx": "abc", "dy": "1e60"]),
+            .makeElement("feOffset", ["dx": "abc", "dy": "1e400"]),
         ]
 
         let filter = try XMLParser().parseFilter(element)

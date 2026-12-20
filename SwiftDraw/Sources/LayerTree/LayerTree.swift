@@ -35,7 +35,7 @@ enum LayerTree { /* namespace */  }
 
 extension LayerTree {
 
-    typealias Float = Swift.Float
+    typealias Float = Swift.Double
     typealias LineCap = DOM.LineCap
     typealias LineJoin = DOM.LineJoin
     typealias FillRule = DOM.FillRule

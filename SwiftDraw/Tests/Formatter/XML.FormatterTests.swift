@@ -107,7 +107,7 @@ struct XMLFormatterTests {
             <?xml version="1.0" encoding="UTF-8"?>
             <svg viewBox="0,0,550,550" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
               <defs>
-                <path id="A" d="M0,69.75 L2.68,69.75 L28.37,3.29 L29.05,3.29 L29.05,0 L27.15,0 L0,69.75 Z M10.69,45.54 L46,45.54 L45.26,43.31 L11.47,43.31 L10.69,45.54 Z M54.15,69.75 L56.79,69.75 L29.64,0 L28.47,0 L28.47,3.29 L54.15,69.75 Z" fill="rgb(39, 170, 225)" />
+                <path id="A" d="M0,69.76 L2.68,69.76 L28.37,3.29 L29.05,3.29 L29.05,0 L27.15,0 L0,69.76 Z M10.69,45.54 L46,45.54 L45.26,43.31 L11.47,43.31 L10.69,45.54 Z M54.15,69.76 L56.79,69.76 L29.64,0 L28.47,0 L28.47,3.29 L54.15,69.76 Z" fill="rgb(39, 170, 225)" />
               </defs>
               <g id="Notes" font-family="LucidaGrande, 'Lucida Grande', sans-serif" font-size="13">
                 <text x="18.0" y="126.0">Small</text>

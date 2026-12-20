@@ -126,8 +126,8 @@ package extension XMLParser {
     }
 
     private enum TransformOriginValue: Equatable {
-        case length(Float)
-        case fraction(Float)
+        case length(DOM.Float)
+        case fraction(DOM.Float)
         case keyword(TransformOriginKeyword)
 
         var horizontal: DOM.TransformOrigin.Offset? {
@@ -155,19 +155,19 @@ package extension XMLParser {
         guard let number = try? scanner.scanDouble(), number.isFinite else { return nil }
         if scanner.scanStringIfPossible("%") {
             guard scanner.isEOF else { return nil }
-            return .fraction(Float(number / 100))
+            return .fraction(number / 100)
         }
         let unit = scanner.scanUnit()
         guard scanner.isEOF else { return nil }
         switch unit {
         case nil:
             // SVG presentation attributes accept unitless user units
-            return .length(Float(number))
+            return .length(number)
         case .em, .ex:
             // font-relative lengths need the element's font-size, unknown here
             return nil
         case let unit?:
-            return .length(Float(number.apply(unit: unit)))
+            return .length(number.apply(unit: unit))
         }
     }
 }

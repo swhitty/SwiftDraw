@@ -56,6 +56,27 @@ extension LayerTree {
         /// filter needs it for an objectBoundingBox region. nil when not measured.
         var textBounds: Rect?
 
+        // Releasing nested layers recursively takes stack in proportion to their depth, enough to overflow
+        // a small thread stack for groups nested hundreds deep. Child layers this one alone owns are
+        // released from a worklist instead, each with its contents already taken.
+        deinit {
+            var pending = Layer.takeChildLayers(from: &contents)
+            while var layer = pending.popLast() {
+                if isKnownUniquelyReferenced(&layer) {
+                    pending.append(contentsOf: Layer.takeChildLayers(from: &layer.contents))
+                }
+            }
+        }
+
+        private static func takeChildLayers(from contents: inout [Contents]) -> [Layer] {
+            var layers = [Layer]()
+            for case .layer(let layer) in contents {
+                layers.append(layer)
+            }
+            contents = []
+            return layers
+        }
+
         enum MaskType: Hashable {
             case luminance
             /// luminance of the contents' colours in linear light (`color-interpolation: linearRGB`)

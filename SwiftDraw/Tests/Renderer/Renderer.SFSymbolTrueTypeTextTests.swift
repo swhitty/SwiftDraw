@@ -40,7 +40,7 @@ import Testing
 struct SFSymbolTrueTypeTextTests {
 
     /// Roboto's W, in its 2048 units per em: ink from x 61 to 1773 and y 0 to 1456, advance 1817
-    static func scaled(_ units: Float, size: Float = 35) -> Float {
+    static func scaled(_ units: LayerTree.Float, size: LayerTree.Float = 35) -> LayerTree.Float {
         units * size / 2048
     }
 

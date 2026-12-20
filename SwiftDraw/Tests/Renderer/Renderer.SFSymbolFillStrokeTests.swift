@@ -46,9 +46,9 @@ struct RendererSFSymbolFillStrokeTests {
             (#"<rect x="6" y="6" width="12" height="10" stroke="black" stroke-width="2"/>"#, 14, 12),
             (#"<path d="M6 6H18V16H6Z" stroke="black" stroke-width="2" paint-order="stroke"/>"#, 14, 12),
             (#"<path d="M4 12H20" stroke="black" stroke-width="2"/>"#, 16, 2),
-        ] as [(String, Float, Float)]
+        ] as [(String, LayerTree.Float, LayerTree.Float)]
     )
-    func strokeIsMergedWithFill(shape: String, width: Float, height: Float) throws {
+    func strokeIsMergedWithFill(shape: String, width: LayerTree.Float, height: LayerTree.Float) throws {
         let paths = try getPaths(shape)
         let path = try #require(paths.first).path
         #expect(paths.count == 1)
@@ -58,8 +58,8 @@ struct RendererSFSymbolFillStrokeTests {
     }
 
     // CoreGraphics leaves a hole in the stroke of a circle smaller than its stroke
-    @Test(arguments: [1, 2, 3, 4, 8] as [Float])
-    func dotSmallerThanItsStrokeIsSolid(strokeWidth: Float) throws {
+    @Test(arguments: [1, 2, 3, 4, 8] as [LayerTree.Float])
+    func dotSmallerThanItsStrokeIsSolid(strokeWidth: LayerTree.Float) throws {
         let paths = try getPaths(
             #"<circle cx="12" cy="12" r=".5" fill="black" stroke="black" stroke-width="\#(strokeWidth)"/>"#
         )
@@ -69,8 +69,8 @@ struct RendererSFSymbolFillStrokeTests {
         #expect(path.bounds.width.isApproximately(1 + strokeWidth, tolerance: 0.01))
     }
 
-    @Test(arguments: [1, 1.02, 2, 4, 8] as [Float])
-    func strokedDotSmallerThanItsStrokeIsSolid(strokeWidth: Float) throws {
+    @Test(arguments: [1, 1.02, 2, 4, 8] as [LayerTree.Float])
+    func strokedDotSmallerThanItsStrokeIsSolid(strokeWidth: LayerTree.Float) throws {
         let paths = try getPaths(
             #"<circle cx="12" cy="12" r=".5" fill="none" stroke="black" stroke-width="\#(strokeWidth)"/>"#
         )
@@ -95,8 +95,8 @@ struct RendererSFSymbolFillStrokeTests {
     }
 
     // a stroke that is covered by the strokes around it is still part of the shape: the counters of the B stay open
-    @Test(arguments: [1, 2, 3.8] as [Float])
-    func overlappingStrokesKeepTheirCounters(strokeWidth: Float) throws {
+    @Test(arguments: [1, 2, 3.8] as [LayerTree.Float])
+    func overlappingStrokesKeepTheirCounters(strokeWidth: LayerTree.Float) throws {
         let d =
             "M6.75 3.744h-.753v8.25h7.125a4.125 4.125 0 0 0 0-8.25zm0 0v.38m0 16.122h6.747a4.5 4.5 0 0 0 0-9.001h-7.5v9z"
             + "m0 0v-.37m0-15.751h6a3.75 3.75 0 1 1 0 7.5h-6m0-7.5v7.5m0 0v8.25m0-8.25h6.375a4.125 4.125 0 0 1 0 8.25H6.75"
@@ -115,7 +115,7 @@ struct RendererSFSymbolFillStrokeTests {
         let template = try renderScaled(
             #"<circle cx="12" cy="12" r=".5" fill="none" stroke="black" stroke-width="1.2"/>"#
         )
-        func holeWidth(_ variant: SFSymbolTemplate.Variant) throws -> Float {
+        func holeWidth(_ variant: SFSymbolTemplate.Variant) throws -> LayerTree.Float {
             let path = try #require(variant.contents.paths.first)
             let subpaths = try LayerTree.Builder.createPath(from: path).subpaths
             #expect(subpaths.count == 2)

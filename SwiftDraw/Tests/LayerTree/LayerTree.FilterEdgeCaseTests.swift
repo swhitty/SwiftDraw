@@ -188,7 +188,7 @@ struct LayerTreeFilterEdgeCaseTests {
     // feColorMatrix/invalid-type: an unknown type is the initial `matrix`, as in resvg and WebKit
     @Test
     func unknownColorMatrixTypeAppliesValues() throws {
-        let values: [Float] = [-1, 0, 0, 0, 1, 0, -1, 0, 0, 1, 0, 0, -1, 0, 1, -0.21, -0.72, -0.07, 2, 0]
+        let values: [LayerTree.Float] = [-1, 0, 0, 0, 1, 0, -1, 0, 0, 1, 0, 0, -1, 0, 1, -0.21, -0.72, -0.07, 2, 0]
         let layer = try makeFilterLayer(
             #"""
             <svg width="100" height="100" xmlns="http://www.w3.org/2000/svg">
@@ -208,7 +208,7 @@ struct LayerTreeFilterEdgeCaseTests {
     @Test(arguments: [
         (
             #"flood-color="green""#, #"flood-color="inherit""#,
-            LayerTree.Color.rgba(r: 0, g: Float(128) / 255, b: 0, a: 1, space: .srgb)
+            LayerTree.Color.rgba(r: 0, g: LayerTree.Float(128) / 255, b: 0, a: 1, space: .srgb)
         ),
         (#"flood-color="green""#, "", .rgba(r: 0, g: 0, b: 0, a: 1, space: .srgb)),
         ("", #"flood-color="inherit""#, .rgba(r: 0, g: 0, b: 0, a: 1, space: .srgb)),
@@ -233,23 +233,26 @@ struct FilterShearedBlurTests {
 
     // scale, flips, 90° rotations and isotropic blurs under rotation stay along the pixel axes
     @Test(arguments: [
-        (LayerTree.Transform.Matrix(a: 2, b: 0, c: 0, d: -3, tx: 0, ty: 0), Float(4), Float(1)),
+        (LayerTree.Transform.Matrix(a: 2, b: 0, c: 0, d: -3, tx: 0, ty: 0), LayerTree.Float(4), LayerTree.Float(1)),
         (LayerTree.Transform.Matrix(a: 0, b: 1, c: -1, d: 0, tx: 0, ty: 0), 4, 1),
         (LayerTree.Transform.Matrix(a: 0.7071, b: 0.7071, c: -0.7071, d: 0.7071, tx: 0, ty: 0), 3, 3),
         (LayerTree.Transform.Matrix(a: 0.7071, b: 0.7071, c: -0.7071, d: 0.7071, tx: 0, ty: 0), 0, 0),
     ])
-    func axisAlignedBlurIsNotSheared(matrix: LayerTree.Transform.Matrix, x: Float, y: Float) {
+    func axisAlignedBlurIsNotSheared(matrix: LayerTree.Transform.Matrix, x: LayerTree.Float, y: LayerTree.Float) {
         #expect(matrix.blurShear(x, y) == nil)
     }
 
     // the split keeps the covariance M·diag(x², y²)·Mᵀ
     @Test(arguments: [
-        (LayerTree.Transform.Matrix(a: 0.7071, b: 0.7071, c: -0.7071, d: 0.7071, tx: 0, ty: 0), Float(12), Float(0)),
+        (
+            LayerTree.Transform.Matrix(a: 0.7071, b: 0.7071, c: -0.7071, d: 0.7071, tx: 0, ty: 0), LayerTree.Float(12),
+            LayerTree.Float(0)
+        ),
         (LayerTree.Transform.Matrix(a: 0.7071, b: 0.7071, c: -0.7071, d: 0.7071, tx: 0, ty: 0), 0, 12),
         (LayerTree.Transform.Matrix(a: 2, b: 0.5, c: 0.3, d: -1, tx: 0, ty: 0), 3, 7),
         (LayerTree.Transform.Matrix(a: 1, b: 0, c: 1, d: 1, tx: 0, ty: 0), 4, 4),
     ])
-    func shearKeepsCovariance(matrix m: LayerTree.Transform.Matrix, x: Float, y: Float) throws {
+    func shearKeepsCovariance(matrix m: LayerTree.Transform.Matrix, x: LayerTree.Float, y: LayerTree.Float) throws {
         let shear = try #require(m.blurShear(x, y))
         #expect(abs(shear.slope) <= 1)
 
@@ -264,8 +267,8 @@ struct FilterShearedBlurTests {
     }
 
     // whole pixel shears are undone exactly
-    @Test(arguments: [Float(1), -1, 2, -0.5])
-    func shearingRoundTrips(slope: Float) {
+    @Test(arguments: [LayerTree.Float(1), -1, 2, -0.5])
+    func shearingRoundTrips(slope: LayerTree.Float) {
         let bitmap = makeBitmap(width: 5, height: 4) { x, y in UInt8(x * 40 + y * 10 + 5) }
         let sheared = bitmap.shearingRows(by: slope)
         #expect(sheared.width > bitmap.width)
@@ -308,15 +311,15 @@ struct FilterShearedBlurTests {
                 )
             ]
         )
-        let c = Float(0.5).squareRoot()
+        let c = LayerTree.Float(0.5).squareRoot()
         let environment = LayerTree.FilterLayer.Environment(
             transform: LayerTree.Transform.Matrix(
                 a: c,
                 b: c,
                 c: -c,
                 d: c,
-                tx: Float(centre) + 0.5,
-                ty: Float(centre) + 0.5
+                tx: LayerTree.Float(centre) + 0.5,
+                ty: LayerTree.Float(centre) + 0.5
             ),
             blur: Self.boxBlur
         )
@@ -334,7 +337,7 @@ struct FilterShearedBlurTests {
     typealias Primitive = LayerTree.FilterLayer.Primitive
 
     // a single box pass of 2⌈σ⌉+1 along each axis: enough to see the direction of the blur
-    static func boxBlur(_ bitmap: inout FilterBitmap, _ x: Float, _ y: Float) {
+    static func boxBlur(_ bitmap: inout FilterBitmap, _ x: LayerTree.Float, _ y: LayerTree.Float) {
         func pass(_ bitmap: FilterBitmap, radius: Int, horizontal: Bool) -> FilterBitmap {
             guard radius > 0 else { return bitmap }
             var result = FilterBitmap(width: bitmap.width, height: bitmap.height)

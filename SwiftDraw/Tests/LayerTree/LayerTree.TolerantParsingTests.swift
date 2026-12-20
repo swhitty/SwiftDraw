@@ -42,7 +42,7 @@ struct LayerTreeTolerantParsingTests {
         }
     }
 
-    private func alphas(_ colors: [LayerTree.Color]) -> [Float] {
+    private func alphas(_ colors: [LayerTree.Color]) -> [LayerTree.Float] {
         colors.compactMap {
             if case let .rgba(_, _, _, a, _) = $0 { return a }
             return nil

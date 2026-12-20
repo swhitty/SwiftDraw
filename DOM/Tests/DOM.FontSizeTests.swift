@@ -56,15 +56,15 @@ struct DOMFontSizeTests {
     }
 
     @Test(arguments: [
-        (DOM.FontSize.length(10), Float(10)),
+        (DOM.FontSize.length(10), DOM.Float(10)),
         (.relative(1.5), 30),
         (.ex(1), 10),
         (.keyword(.medium), 16),
         (.keyword(.xxLarge), 32),
         (.larger, 24),
-        (.smaller, Float(50) / 3),
+        (.smaller, DOM.Float(50) / 3),
     ])
-    func resolvesAgainstTheParent(_ size: DOM.FontSize, _ expected: Float) {
+    func resolvesAgainstTheParent(_ size: DOM.FontSize, _ expected: DOM.Float) {
         #expect(abs(size.resolved(inheriting: 20) - expected) < 0.0001)
     }
 

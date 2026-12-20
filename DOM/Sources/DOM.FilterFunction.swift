@@ -62,7 +62,7 @@ package extension DOM {
             case .ex:
                 return value * fontSize / 2
             case let unit?:
-                return DOM.Float(Double(value).apply(unit: unit))
+                return value.apply(unit: unit)
             case nil:
                 return value
             }

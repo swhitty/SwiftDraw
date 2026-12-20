@@ -133,8 +133,8 @@ struct LayerTreeTextBoundingBoxTests {
         #expect(bounds.x == 10)
         #expect(abs(bounds.width - (runs[1].origin.x + runs[1].advance - 10)) < 0.001)
         // the larger run sets the height: its ascent above the baseline, its descent below
-        #expect(abs(bounds.y - (100 - Float(CTFontGetAscent(large)))) < 0.001)
-        #expect(abs(bounds.y + bounds.height - (100 + Float(CTFontGetDescent(large)))) < 0.001)
+        #expect(abs(bounds.y - (100 - LayerTree.Float(CTFontGetAscent(large)))) < 0.001)
+        #expect(abs(bounds.y + bounds.height - (100 + LayerTree.Float(CTFontGetDescent(large)))) < 0.001)
     }
 
     @Test

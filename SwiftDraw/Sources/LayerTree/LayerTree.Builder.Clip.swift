@@ -255,7 +255,7 @@ extension LayerTree.Builder {
         case .userSpaceOnUse:
             let viewport =
                 svg.viewBox.map { LayerTree.Size($0.width, $0.height) }
-                ?? LayerTree.Size(LayerTree.Float(svg.width), LayerTree.Float(svg.height))
+                ?? LayerTree.Size(svg.width, svg.height)
             func length(_ length: DOM.DashLength, _ reference: LayerTree.Float) -> LayerTree.Float {
                 switch length {
                 case .absolute(let value): return value

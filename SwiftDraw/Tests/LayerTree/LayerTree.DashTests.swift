@@ -44,7 +44,10 @@ struct LayerTreeDashTests {
         return generator.renderCommands(for: layer, colorConverter: .default)
     }
 
-    private func dashes(_ svgBody: String, attributes: String = "") throws -> [(phase: Float, lengths: [Float])] {
+    private func dashes(
+        _ svgBody: String,
+        attributes: String = ""
+    ) throws -> [(phase: LayerTree.Float, lengths: [LayerTree.Float])] {
         let svg = try DOM.SVG.parse(
             xml: """
                 <svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" \(attributes)>\(svgBody)</svg>

@@ -188,8 +188,8 @@ struct LayerTreePreserveAspectRatioTests {
 
     private func placement(
         _ par: PAR,
-        width: Float? = 100,
-        height: Float? = 100,
+        width: LayerTree.Float? = 100,
+        height: LayerTree.Float? = 100,
         bitmap: LayerTree.Size = .init(50, 100)
     ) -> (dest: LayerTree.Rect, clip: LayerTree.Rect?) {
         var image = LayerTree.Image(bitmap: .png(Data([1])))
@@ -272,7 +272,7 @@ struct LayerTreePreserveAspectRatioTests {
 
     @Test(arguments: alignNames, ["meet", "slice"])
     func everyAlignmentAndModeOnBothAxes(name: String, mode: String) throws {
-        let fractions: [String: (x: Float, y: Float)] = [
+        let fractions: [String: (x: LayerTree.Float, y: LayerTree.Float)] = [
             "xMinYMin": (0, 0), "xMidYMin": (0.5, 0), "xMaxYMin": (1, 0),
             "xMinYMid": (0, 0.5), "xMidYMid": (0.5, 0.5), "xMaxYMid": (1, 0.5),
             "xMinYMax": (0, 1), "xMidYMax": (0.5, 1), "xMaxYMax": (1, 1),
@@ -280,10 +280,13 @@ struct LayerTreePreserveAspectRatioTests {
         let f = try #require(fractions[name])
         let par = try #require(parse("\(name) \(mode)"))
         // content 40x10 and 10x40 into 100x100: the wide one is limited by x, the tall one by y
-        for (content, size) in [("wide", (w: Float(40), h: Float(10))), ("tall", (w: Float(10), h: Float(40)))] {
+        for (content, size) in [
+            ("wide", (w: LayerTree.Float(40), h: LayerTree.Float(10))),
+            ("tall", (w: LayerTree.Float(10), h: LayerTree.Float(40))),
+        ] {
             let fit = par.fit(contentWidth: size.w, contentHeight: size.h, viewportWidth: 100, viewportHeight: 100)
             // meet is limited by the long side (100 / 40), slice by the short side (100 / 10)
-            let expected: Float = mode == "meet" ? 2.5 : 10
+            let expected: LayerTree.Float = mode == "meet" ? 2.5 : 10
             #expect(fit.sx == expected, "\(content)")
             #expect(fit.sy == expected, "\(content)")
             #expect(abs(fit.tx - (100 - size.w * expected) * f.x) < 1e-4, "\(content)")
@@ -330,13 +333,18 @@ struct LayerTreePreserveAspectRatioTests {
     }
 
     @Test(arguments: [
-        (Float(0), Float(0), Float.infinity, Float(10)),
-        (Float.infinity, Float(0), Float(10), Float(10)),
-        (Float(0), Float(0), Float.nan, Float(10)),
+        (LayerTree.Float(0), LayerTree.Float(0), LayerTree.Float.infinity, LayerTree.Float(10)),
+        (LayerTree.Float.infinity, LayerTree.Float(0), LayerTree.Float(10), LayerTree.Float(10)),
+        (LayerTree.Float(0), LayerTree.Float(0), LayerTree.Float.nan, LayerTree.Float(10)),
         // tiny box: the scale overflows to infinity
-        (Float(0), Float(0), Float.leastNonzeroMagnitude, Float(10)),
+        (LayerTree.Float(0), LayerTree.Float(0), LayerTree.Float.leastNonzeroMagnitude, LayerTree.Float(10)),
     ])
-    func nonFiniteViewBoxFallsBackToViewport(x: Float, y: Float, width: Float, height: Float) {
+    func nonFiniteViewBoxFallsBackToViewport(
+        x: LayerTree.Float,
+        y: LayerTree.Float,
+        width: LayerTree.Float,
+        height: LayerTree.Float
+    ) {
         let box = DOM.SVG.ViewBox(x: x, y: y, width: width, height: height)
         let fit = LayerTree.Builder.makeViewBoxFit(viewBox: box, width: 100, height: 100, preserveAspectRatio: nil)
         let isFiniteFit = [fit.sx, fit.sy, fit.tx, fit.ty].allSatisfy(\.isFinite)
@@ -429,8 +437,8 @@ struct LayerTreePreserveAspectRatioTests {
     @Test
     func patternFitOverflowIsDropped() {
         typealias Generator = LayerTree.CommandGenerator<LayerTreeProvider>
-        let pattern = LayerTree.Pattern(frame: .init(x: 0, y: 0, width: 1e30, height: 1e30))
-        pattern.viewBox = .init(x: 0, y: 0, width: 1e-30, height: 1e-30)
+        let pattern = LayerTree.Pattern(frame: .init(x: 0, y: 0, width: 1e300, height: 1e300))
+        pattern.viewBox = .init(x: 0, y: 0, width: 1e-300, height: 1e-300)
         #expect(Generator.resolvePattern(pattern, in: .init(x: 0, y: 0, width: 100, height: 100)) == nil)
     }
 

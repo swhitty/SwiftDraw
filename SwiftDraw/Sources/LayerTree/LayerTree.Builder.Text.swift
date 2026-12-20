@@ -185,7 +185,7 @@ extension LayerTree.Builder {
                         lengths.append(
                             TextLength(
                                 range: start..<characters.count,
-                                length: LayerTree.Float(length),
+                                length: length,
                                 adjust: span.lengthAdjust ?? .spacing
                             )
                         )
@@ -210,7 +210,7 @@ extension LayerTree.Builder {
             lengths.append(
                 TextLength(
                     range: 0..<characters.count,
-                    length: LayerTree.Float(length),
+                    length: length,
                     adjust: text.lengthAdjust ?? .spacing
                 )
             )
@@ -219,12 +219,12 @@ extension LayerTree.Builder {
         for list in lists {
             func apply(_ values: [DOM.Coordinate], _ keyPath: WritableKeyPath<TextCharacter, LayerTree.Float?>) {
                 for (offset, value) in zip(list.range, values) {
-                    characters[offset][keyPath: keyPath] = LayerTree.Float(value)
+                    characters[offset][keyPath: keyPath] = value
                 }
             }
             func apply(_ values: [DOM.Coordinate], _ keyPath: WritableKeyPath<TextCharacter, LayerTree.Float>) {
                 for (offset, value) in zip(list.range, values) {
-                    characters[offset][keyPath: keyPath] = LayerTree.Float(value)
+                    characters[offset][keyPath: keyPath] = value
                 }
             }
             apply(list.x, \.x)
@@ -233,7 +233,7 @@ extension LayerTree.Builder {
             apply(list.dy, \.dy)
             if let last = list.rotate.last {
                 for (offset, index) in list.range.enumerated() {
-                    characters[index].rotate = LayerTree.Float(offset < list.rotate.count ? list.rotate[offset] : last)
+                    characters[index].rotate = offset < list.rotate.count ? list.rotate[offset] : last
                 }
             }
         }
@@ -589,8 +589,8 @@ extension LayerTree.Builder {
             for run in chunk.runs {
                 let attributes = builder.makeTextAttributes(with: run.state)
                 let font = CGProvider.createFont(for: attributes).font
-                let ascent = LayerTree.Float(CTFontGetAscent(font))
-                let descent = LayerTree.Float(CTFontGetDescent(font))
+                let ascent = CTFontGetAscent(font)
+                let descent = CTFontGetDescent(font)
                 let origin = LayerTree.Point(run.origin.x + shift, run.origin.y)
                 let baseline = origin.y + makeBaselineOffset(with: attributes, shifts: run.state.baselineShifts)
                 let extent = run.horizontalExtent
@@ -722,9 +722,9 @@ extension LayerTree.Builder {
         case .start:
             return 0
         case .middle:
-            return LayerTree.Float(-width / 2)
+            return -width / 2
         case .end:
-            return LayerTree.Float(-width)
+            return -width
         }
     }
 
@@ -732,7 +732,7 @@ extension LayerTree.Builder {
     /// The advance width of `text` in the font of `attributes`, kerned
     static func makeAdvance(for text: String, with attributes: LayerTree.TextAttributes) -> LayerTree.Float {
         let font = CGProvider.createFont(for: attributes)
-        return LayerTree.Float(text.toWidth(font: font.font, synthesis: font.synthesis(for:)))
+        return text.toWidth(font: font.font, synthesis: font.synthesis(for:))
     }
 
     static func makeBaselineOffset(
@@ -823,8 +823,8 @@ extension LayerTree.Builder {
     /// font's ascent, descent and x-height, as resvg and browsers derive the baselines a font does
     /// not list (CSS Inline 3 §4.2).
     static func makeYOffset(font: CTFont, baseline: DOM.TextBaseline) -> LayerTree.Float {
-        let ascent = LayerTree.Float(CTFontGetAscent(font))
-        let descent = LayerTree.Float(CTFontGetDescent(font))
+        let ascent = CTFontGetAscent(font)
+        let descent = CTFontGetDescent(font)
         switch baseline {
         case .auto, .alphabetic, .inherit:
             return 0
@@ -836,7 +836,7 @@ extension LayerTree.Builder {
             // the middle of the em box
             return (ascent - descent) / 2
         case .middle:
-            return LayerTree.Float(CTFontGetXHeight(font)) / 2
+            return CTFontGetXHeight(font) / 2
         case .hanging:
             return ascent * 0.8
         case .mathematical:

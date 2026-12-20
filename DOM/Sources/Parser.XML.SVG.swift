@@ -218,7 +218,7 @@ package extension XMLParser {
 
         if scanner.scanStringIfPossible("%") {
             guard let viewport else { return nil }
-            return DOM.Coordinate(number / 100) * viewport
+            return (number / 100) * viewport
         }
         if let unit = scanner.scanUnit() {
             guard scanner.isEOF else {
@@ -226,17 +226,17 @@ package extension XMLParser {
             }
             switch unit {
             case .em:
-                return DOM.Coordinate(number) * lengthContext.fontSize
+                return number * lengthContext.fontSize
             case .ex:
-                return DOM.Coordinate(number) * lengthContext.fontSize / 2
+                return number * lengthContext.fontSize / 2
             default:
-                return DOM.Coordinate(number.apply(unit: unit))
+                return number.apply(unit: unit)
             }
         }
         guard scanner.isEOF else {
             throw Error.invalidAttribute(name: attribute, value: raw)
         }
-        return DOM.Coordinate(number)
+        return number
     }
 
     // the font-size of the root <svg> for its own `em` sizes and those of its contents

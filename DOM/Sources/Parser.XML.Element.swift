@@ -323,17 +323,17 @@ extension XMLParser {
     static func parseDashLength(_ text: String) -> DOM.DashLength? {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if text.hasSuffix("%") {
-            guard let value = Float(text.dropLast()), value.isFinite else { return nil }
+            guard let value = DOM.Float(text.dropLast()), value.isFinite else { return nil }
             return .percentage(value)
         }
         var scanner = XMLParser.Scanner(text: text)
         guard let number = try? scanner.scanDouble(), number.isFinite else { return nil }
         let length: DOM.DashLength
         switch scanner.scanUnit() {
-        case .em: length = .em(Float(number))
-        case .ex: length = .em(Float(number / 2))
-        case let unit?: length = .absolute(Float(number.apply(unit: unit)))
-        case nil: length = .absolute(Float(number))
+        case .em: length = .em(number)
+        case .ex: length = .em(number / 2)
+        case let unit?: length = .absolute(number.apply(unit: unit))
+        case nil: length = .absolute(number)
         }
         return scanner.isEOF ? length : nil
     }
@@ -449,7 +449,7 @@ extension XMLParser {
             return nil
         }
         let value = isPercentage ? number / 100 : number
-        return DOM.Float(min(max(value, 0), 1))
+        return min(max(value, 0), 1)
     }
 
     static func isNone(_ value: String) -> Bool {

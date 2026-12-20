@@ -300,9 +300,9 @@ extension DOM.Filter.ColorMatrix {
     var values: [LayerTree.Float] {
         switch self {
         case .matrix(let values):
-            return values.count == 20 ? values.map { LayerTree.Float($0) } : Self.identity
+            return values.count == 20 ? values : Self.identity
         case .saturate(let value):
-            let s = LayerTree.Float(value)
+            let s = value
             return [
                 0.2126 + 0.7874 * s, 0.7152 - 0.7152 * s, 0.0722 - 0.0722 * s, 0, 0,
                 0.2126 - 0.2126 * s, 0.7152 + 0.2848 * s, 0.0722 - 0.0722 * s, 0, 0,
@@ -310,9 +310,9 @@ extension DOM.Filter.ColorMatrix {
                 0, 0, 0, 1, 0,
             ]
         case .hueRotate(let degrees):
-            let radians = Double(degrees) * .pi / 180
-            let c = LayerTree.Float(cos(radians))
-            let s = LayerTree.Float(sin(radians))
+            let radians = degrees * .pi / 180
+            let c = cos(radians)
+            let s = sin(radians)
             return [
                 0.2126 + c * 0.7874 - s * 0.2126, 0.7152 - c * 0.7152 - s * 0.7152, 0.0722 - c * 0.0722 + s * 0.9278, 0,
                 0,

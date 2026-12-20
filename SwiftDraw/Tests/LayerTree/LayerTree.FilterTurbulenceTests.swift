@@ -40,8 +40,8 @@ struct LayerTreeFilterTurbulenceTests {
     typealias Effect = LayerTree.FilterLayer.Effect
 
     static func noise(
-        _ x: Float,
-        _ y: Float,
+        _ x: LayerTree.Float,
+        _ y: LayerTree.Float,
         octaves: Int = 1,
         seed: Int = 0,
         fractal: Bool = false,
@@ -249,7 +249,7 @@ struct PerlinNoiseTests {
 struct FilterBitmapTurbulenceTests {
 
     static func noise(
-        _ x: Float,
+        _ x: LayerTree.Float,
         octaves: Int = 3,
         seed: Int = 0,
         fractal: Bool = false
@@ -279,8 +279,8 @@ struct FilterBitmapTurbulenceTests {
         )
 
         let parameters = PerlinNoise.Parameters(
-            baseFrequencyX: Double(Float(0.05)),
-            baseFrequencyY: Double(Float(0.05)),
+            baseFrequencyX: 0.05,
+            baseFrequencyY: 0.05,
             numOctaves: 3,
             isFractalNoise: fractal
         )
@@ -383,12 +383,12 @@ struct FilterBitmapTurbulenceTests {
     // huge frequencies and stitch tiles neither trap nor hang
     @Test(
         arguments: [
-            (Float(1e30), LayerTree.Rect(x: 0, y: 0, width: 32, height: 32)),
-            (Float.greatestFiniteMagnitude, LayerTree.Rect(x: -1e30, y: 1e30, width: 1e-30, height: 1e30)),
+            (LayerTree.Float(1e30), LayerTree.Rect(x: 0, y: 0, width: 32, height: 32)),
+            (LayerTree.Float.greatestFiniteMagnitude, LayerTree.Rect(x: -1e30, y: 1e30, width: 1e-30, height: 1e30)),
             (0.05, LayerTree.Rect(x: 0, y: 0, width: 1e-30, height: 1e-30)),
-        ] as [(Float, LayerTree.Rect)]
+        ] as [(LayerTree.Float, LayerTree.Rect)]
     )
-    func hostileValuesDoNotTrap(frequency: Float, tile: LayerTree.Rect) {
+    func hostileValuesDoNotTrap(frequency: LayerTree.Float, tile: LayerTree.Rect) {
         let identity = LayerTree.Transform.Matrix(a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0)
         var turbulence = Self.noise(frequency, octaves: 1_000_000)
         turbulence.stitchTiles = true

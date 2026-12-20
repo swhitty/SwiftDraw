@@ -69,7 +69,7 @@ public struct SVG: Hashable, Sendable {
 
     init?(fileURL url: URL, options: SVG.Options, defaultViewport: CGSize?, fonts: SVGFonts? = nil) {
         let viewport = defaultViewport.map {
-            XMLParser.Viewport(width: DOM.Coordinate($0.width), height: DOM.Coordinate($0.height))
+            XMLParser.Viewport(width: $0.width, height: $0.height)
         }
         do {
             let svg = try DOM.SVG.parse(fileURL: url, defaultViewport: viewport)
@@ -176,7 +176,7 @@ extension SVG {
     }
 
     init(dom: DOM.SVG, options: Options, fonts: SVGFonts? = nil) {
-        self.size = CGSize(width: CGFloat(dom.width), height: CGFloat(dom.height))
+        self.size = CGSize(width: dom.width, height: dom.height)
 
         //To create the draw commands;
         // - XML is parsed into DOM.SVG

@@ -181,10 +181,10 @@ package extension XMLParser {
         let (number, suffix) = try parseNumber(token)
         guard number.isFinite else { throw Error.invalid }
         if suffix.isEmpty {
-            return DOM.UnitLength(DOM.Float(number))
+            return DOM.UnitLength(number)
         }
         guard let unit = Self.units[suffix] else { throw Error.invalid }
-        return DOM.UnitLength(DOM.Float(number), unit: unit)
+        return DOM.UnitLength(number, unit: unit)
     }
 
     private static let units: [String: DOM.Unit] = [
@@ -205,7 +205,7 @@ package extension XMLParser {
         default: throw Error.invalid
         }
         guard degrees.isFinite else { throw Error.invalid }
-        return DOM.Float(degrees)
+        return degrees
     }
 
     /// `<number> | <percentage>`, not negative
@@ -217,7 +217,7 @@ package extension XMLParser {
         default: throw Error.invalid
         }
         guard number.isFinite, number >= 0 else { throw Error.invalid }
-        return DOM.Float(number)
+        return number
     }
 
     /// a CSS number and what follows it, lowercased

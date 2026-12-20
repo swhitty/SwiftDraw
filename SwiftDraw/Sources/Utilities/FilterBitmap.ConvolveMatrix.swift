@@ -68,7 +68,7 @@ extension FilterBitmap {
                 if weight != 0 {
                     let dx = column - matrix.targetX
                     let dy = row - matrix.targetY
-                    taps.append((flipX ? -dx : dx, flipY ? -dy : dy, weight))
+                    taps.append((flipX ? -dx : dx, flipY ? -dy : dy, Float(weight)))
                 }
             }
         }
@@ -103,8 +103,8 @@ extension FilterBitmap {
             }
         }
 
-        let divisor = matrix.divisor
-        let bias = matrix.bias
+        let divisor = Float(matrix.divisor)
+        let bias = Float(matrix.bias)
         let edgeMode = matrix.edgeMode
         let tapCount = taps.count
         let dxs = taps.map(\.dx)

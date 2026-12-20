@@ -44,9 +44,9 @@ struct LayerTreeFilterConvolveMatrixTests {
     static func kernel(
         _ orderX: Int,
         _ orderY: Int,
-        _ values: [Float],
-        divisor: Float,
-        bias: Float = 0,
+        _ values: [LayerTree.Float],
+        divisor: LayerTree.Float,
+        bias: LayerTree.Float = 0,
         target: (Int, Int)? = nil,
         edgeMode: DOM.Filter.EdgeMode = .duplicate,
         preserveAlpha: Bool = false
@@ -66,7 +66,7 @@ struct LayerTreeFilterConvolveMatrixTests {
         )
     }
 
-    static let tenths = [Float](repeating: 0.1, count: 9)
+    static let tenths = [LayerTree.Float](repeating: 0.1, count: 9)
     static let sum = tenths.reduce(0, +)
 
     @Test(
@@ -151,14 +151,14 @@ struct FilterBitmapConvolveMatrixTests {
         _ orderY: Int,
         target: (Int, Int),
         edgeMode: DOM.Filter.EdgeMode,
-        divisor: Float = 1,
-        bias: Float = 0,
+        divisor: LayerTree.Float = 1,
+        bias: LayerTree.Float = 0,
         preserveAlpha: Bool = false
     ) -> Matrix {
         var state: UInt32 = UInt32(orderX * 31 + orderY)
-        let values = (0..<(orderX * orderY)).map { _ -> Float in
+        let values = (0..<(orderX * orderY)).map { _ -> LayerTree.Float in
             state = state &* 1664525 &+ 1013904223
-            return Float(Int(state >> 24) - 100) / 128
+            return LayerTree.Float(Int(state >> 24) - 100) / 128
         }
         return Matrix(
             orderX: orderX,
@@ -245,8 +245,8 @@ struct FilterBitmapConvolveMatrixTests {
         let matrix = Matrix(
             orderX: 64,
             orderY: 64,
-            kernelMatrix: [Float](repeating: 1, count: count),
-            divisor: Float(count),
+            kernelMatrix: [LayerTree.Float](repeating: 1, count: count),
+            divisor: LayerTree.Float(count),
             bias: 0.5,
             targetX: 0,
             targetY: 0,
@@ -315,17 +315,19 @@ private extension FilterBitmapConvolveMatrixTests {
                     for j in 0..<m.orderX {
                         let k = m.kernelMatrix[(m.orderY - i - 1) * m.orderX + (m.orderX - j - 1)]
                         guard k != 0, let s = value(x - m.targetX + j, y - m.targetY + i) else { continue }
-                        for c in 0..<4 { sum[c] += s[c] * k }
+                        for c in 0..<4 { sum[c] += s[c] * Float(k) }
                     }
                 }
+                let divisor = Float(m.divisor)
+                let bias = Float(m.bias)
                 let pixel: FilterPixel
                 if m.preserveAlpha {
                     let alpha = value(x, y)![3]
-                    func channel(_ c: Int) -> Float { min(max(sum[c] / m.divisor + m.bias * alpha, 0), 1) * alpha }
+                    func channel(_ c: Int) -> Float { min(max(sum[c] / divisor + bias * alpha, 0), 1) * alpha }
                     pixel = FilterPixel(r: channel(0), g: channel(1), b: channel(2), a: alpha)
                 } else {
-                    let alpha = sum[3] / m.divisor + m.bias
-                    func channel(_ c: Int) -> Float { sum[c] / m.divisor + m.bias * alpha }
+                    let alpha = sum[3] / divisor + bias
+                    func channel(_ c: Int) -> Float { sum[c] / divisor + bias * alpha }
                     pixel = FilterPixel(r: channel(0), g: channel(1), b: channel(2), a: alpha)
                 }
                 result.pixels.replaceSubrange(

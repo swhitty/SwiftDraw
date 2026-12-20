@@ -51,7 +51,7 @@ struct LayerTreeMarkerTests {
         return LayerTree.Builder.makeMarkerVertices(for: element)
     }
 
-    private func vertex(_ x: Float, _ y: Float, _ angle: Float) -> Vertex {
+    private func vertex(_ x: LayerTree.Float, _ y: LayerTree.Float, _ angle: LayerTree.Float) -> Vertex {
         Vertex(point: LayerTree.Point(x, y), angle: angle)
     }
 
@@ -229,7 +229,7 @@ struct LayerTreeMarkerTests {
         #expect(point.isEmpty)
     }
 
-    static let bisectors: [(incoming: Float, outgoing: Float, expected: Float)] = [
+    static let bisectors: [(incoming: LayerTree.Float, outgoing: LayerTree.Float, expected: LayerTree.Float)] = [
         (0, 90, 45),
         (170, -170, 180),
         (-170, 170, 180),
@@ -237,11 +237,11 @@ struct LayerTreeMarkerTests {
     ]
 
     @Test(arguments: bisectors)
-    func bisector(incoming: Float, outgoing: Float, expected: Float) {
-        func direction(_ degrees: Float) -> LayerTree.Point {
+    func bisector(incoming: LayerTree.Float, outgoing: LayerTree.Float, expected: LayerTree.Float) {
+        func direction(_ degrees: LayerTree.Float) -> LayerTree.Point {
             let radians: Double = Double(degrees) * .pi / 180
-            let x: Float = Float(cos(radians))
-            let y: Float = Float(sin(radians))
+            let x: LayerTree.Float = LayerTree.Float(cos(radians))
+            let y: LayerTree.Float = LayerTree.Float(sin(radians))
             return LayerTree.Point(x, y)
         }
         let angle = LayerTree.Builder.makeBisector(incoming: direction(incoming), outgoing: direction(outgoing))

@@ -85,6 +85,6 @@ extension XMLParser {
         guard let value = try? scanner.scanDouble(), scanner.isEOF else { return nil }
         let degrees = value * scale
         guard degrees.isFinite else { return nil }
-        return .angle(DOM.Float(degrees))
+        return .angle(degrees)
     }
 }

@@ -252,13 +252,8 @@ package extension XMLParser {
             return val
         }
 
-        package mutating func scanFloat() throws -> Float {
-            scanner.currentIndex = currentIndex
-            guard let val = scanner.scanFloat() else {
-                throw Error.invalid
-            }
-            currentIndex = scanner.currentIndex
-            return val
+        package mutating func scanFloat() throws -> DOM.Float {
+            try scanDouble()
         }
 
         package mutating func scanDouble() throws -> Double {
@@ -321,7 +316,7 @@ package extension XMLParser {
         package mutating func scanCoordinate() throws -> DOM.Coordinate {
             let double = try scanDouble()
             let unit = scanUnit() ?? .pixel
-            return DOM.Coordinate(double.apply(unit: unit))
+            return double.apply(unit: unit)
         }
 
         package mutating func scanCoordinateOrPercentage() throws -> DOM.Coordinate {
@@ -329,13 +324,13 @@ package extension XMLParser {
             scanner.currentIndex = currentIndex
             if scanner.scanString("%") != nil {
                 currentIndex = scanner.currentIndex
-                return DOM.Coordinate(double / 100.0)
+                return double / 100.0
             }
             let unit = scanUnit() ?? .pixel
-            return DOM.Coordinate(double.apply(unit: unit))
+            return double.apply(unit: unit)
         }
 
-        package mutating func scanPercentageFloat() throws -> Float {
+        package mutating func scanPercentageFloat() throws -> DOM.Float {
             scanner.currentIndex = currentIndex
             let val = try scanFloat()
             guard val >= 0.0, val <= 1.0 else {
@@ -345,7 +340,7 @@ package extension XMLParser {
             return val
         }
 
-        package mutating func scanAlpha() throws -> Float {
+        package mutating func scanAlpha() throws -> DOM.Float {
             if let pc = try? scanPercentage() {
                 return pc
             } else {
@@ -353,7 +348,7 @@ package extension XMLParser {
             }
         }
 
-        package mutating func scanPercentage() throws -> Float {
+        package mutating func scanPercentage() throws -> DOM.Float {
             let initialLocation = currentIndex
             scanner.currentIndex = currentIndex
 
@@ -369,7 +364,7 @@ package extension XMLParser {
                 throw Error.invalid
             }
             currentIndex = scanner.currentIndex
-            return Float(val / 100.0)
+            return val / 100.0
         }
     }
 }
@@ -453,7 +448,7 @@ package extension Scanner {
 
     func scanCoordinate() throws -> DOM.Coordinate {
         guard let val = scanDoubleCompatibly() else { throw XMLParser.Error.invalid }
-        return DOM.Coordinate(val)
+        return val
     }
 
     var currentOffet: Int {

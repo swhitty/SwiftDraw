@@ -88,23 +88,23 @@ struct CGProvider: RendererTypeProvider {
     typealias Types = CGTypes
 
     func createFloat(from float: LayerTree.Float) -> CGFloat {
-        return CGFloat(float)
+        return float
     }
 
     func createPoint(from point: LayerTree.Point) -> CGPoint {
-        return CGPoint(x: CGFloat(point.x), y: CGFloat(point.y))
+        return CGPoint(x: point.x, y: point.y)
     }
 
     func createSize(from size: LayerTree.Size) -> CGSize {
-        return CGSize(width: CGFloat(size.width), height: CGFloat(size.height))
+        return CGSize(width: size.width, height: size.height)
     }
 
     func createRect(from rect: LayerTree.Rect) -> CGRect {
         return CGRect(
-            x: CGFloat(rect.x),
-            y: CGFloat(rect.y),
-            width: CGFloat(rect.width),
-            height: CGFloat(rect.height)
+            x: rect.x,
+            y: rect.y,
+            width: rect.width,
+            height: rect.height
         )
     }
 
@@ -113,20 +113,20 @@ struct CGProvider: RendererTypeProvider {
         case .none: return createSRGB(r: 0, g: 0, b: 0, a: 0)
         case let .rgba(r, g, b, a, .srgb):
             return createSRGB(
-                r: CGFloat(r),
-                g: CGFloat(g),
-                b: CGFloat(b),
-                a: CGFloat(a)
+                r: r,
+                g: g,
+                b: b,
+                a: a
             )
         case let .rgba(r, g, b, a, .p3):
             return createP3(
-                r: CGFloat(r),
-                g: CGFloat(g),
-                b: CGFloat(b),
-                a: CGFloat(a)
+                r: r,
+                g: g,
+                b: b,
+                a: a
             )
         case .gray(white: let w, a: let a):
-            return createColor(w: CGFloat(w), a: CGFloat(a))
+            return createColor(w: w, a: a)
         }
     }
 
@@ -181,12 +181,12 @@ struct CGProvider: RendererTypeProvider {
     }
     func createTransform(from transform: LayerTree.Transform.Matrix) -> CGAffineTransform {
         return CGAffineTransform(
-            a: CGFloat(transform.a),
-            b: CGFloat(transform.b),
-            c: CGFloat(transform.c),
-            d: CGFloat(transform.d),
-            tx: CGFloat(transform.tx),
-            ty: CGFloat(transform.ty)
+            a: transform.a,
+            b: transform.b,
+            c: transform.c,
+            d: transform.d,
+            tx: transform.tx,
+            ty: transform.ty
         )
     }
 
@@ -258,17 +258,17 @@ struct CGProvider: RendererTypeProvider {
         let boldOffset = synthesis.contains(.bold) ? String.syntheticBoldOffset(for: face) : 0
         var skew = synthesis.contains(.oblique) ? String.syntheticObliqueTransform : .identity
         // glyph space is y up: flip it about the baseline, and stretch it for spacingAndGlyphs
-        let flip = CGAffineTransform(a: CGFloat(run.scaleX), b: 0, c: 0, d: -1, tx: 0, ty: 0)
+        let flip = CGAffineTransform(a: run.scaleX, b: 0, c: 0, d: -1, tx: 0, ty: 0)
         let path = CGMutablePath()
         for (glyph, position) in zip(run.glyphs, run.positions) {
             guard let outline = CTFontCreatePathForGlyph(face, CGGlyph(glyph), &skew) else { continue }
-            let origin = CGAffineTransform(translationX: CGFloat(position.x), y: CGFloat(position.y))
+            let origin = CGAffineTransform(translationX: position.x, y: position.y)
             path.addPath(outline, transform: flip.concatenating(origin))
             if boldOffset > 0 {
                 // a second copy, offset; filled nonzero, the two copies merge
                 path.addPath(
                     outline,
-                    transform: flip.concatenating(origin.translatedBy(x: boldOffset * CGFloat(run.scaleX), y: 0))
+                    transform: flip.concatenating(origin.translatedBy(x: boldOffset * run.scaleX, y: 0))
                 )
             }
         }
@@ -354,7 +354,7 @@ struct CGProvider: RendererTypeProvider {
     /// italic are synthesized; Impact is already heavy, so only its italic is).
     static func fontSynthesis(for font: CTFont, weight: Int, isItalic: Bool) -> LayerTree.FontSynthesis {
         let traits = CTFontCopyTraits(font) as NSDictionary
-        let coreTextWeight = (traits[kCTFontWeightTrait] as? NSNumber).map { CGFloat($0.doubleValue) } ?? 0
+        let coreTextWeight = (traits[kCTFontWeightTrait] as? NSNumber).map { $0.doubleValue } ?? 0
         let isBold = coreTextWeight >= self.coreTextWeight(for: LayerTree.FontSynthesis.boldThreshold)
         return LayerTree.FontSynthesis(
             weight: weight,
@@ -427,14 +427,14 @@ struct CGProvider: RendererTypeProvider {
             return nil
         }
         let faces = matches.compactMap {
-            descriptor -> (descriptor: CTFontDescriptor, weight: Int, isItalic: Bool, width: CGFloat)? in
+            descriptor -> (descriptor: CTFontDescriptor, weight: Int, isItalic: Bool, width: Double)? in
             guard CTFontDescriptorCopyAttribute(descriptor, kCTFontFamilyNameAttribute) as? String == family,
                 let traits = CTFontDescriptorCopyAttribute(descriptor, kCTFontTraitsAttribute) as? [CFString: Any]
             else {
                 return nil
             }
-            let coreTextWeight = (traits[kCTFontWeightTrait] as? NSNumber).map { CGFloat($0.doubleValue) } ?? 0
-            let width = (traits[kCTFontWidthTrait] as? NSNumber).map { CGFloat($0.doubleValue) } ?? 0
+            let coreTextWeight = (traits[kCTFontWeightTrait] as? NSNumber).map { $0.doubleValue } ?? 0
+            let width = (traits[kCTFontWidthTrait] as? NSNumber).map { $0.doubleValue } ?? 0
             let symbolic =
                 (traits[kCTFontSymbolicTrait] as? NSNumber).map { CTFontSymbolicTraits(rawValue: $0.uint32Value) } ?? []
             return (descriptor, cssWeight(for: coreTextWeight), symbolic.contains(.traitItalic), width)
@@ -508,7 +508,7 @@ struct CGProvider: RendererTypeProvider {
 
     static func createCTFont(
         for fonts: [LayerTree.TextAttributes.Font],
-        size: Float,
+        size: LayerTree.Float,
         weight: Int = 400,
         isItalic: Bool = false
     ) -> CTFont {
@@ -517,7 +517,7 @@ struct CGProvider: RendererTypeProvider {
 
     static func createFont(
         for fonts: [LayerTree.TextAttributes.Font],
-        size: Float,
+        size: LayerTree.Float,
         weight: Int = 400,
         isItalic: Bool = false
     ) -> SyntheticFont {
@@ -531,21 +531,20 @@ struct CGProvider: RendererTypeProvider {
     // within fontLookup
     private static func makeFont(
         for fonts: [LayerTree.TextAttributes.Font],
-        size: Float,
+        size: LayerTree.Float,
         weight: Int,
         isItalic: Bool
     ) -> SyntheticFont {
-        let cgSize = CGFloat(size)
         var faces = fonts.compactMap { font -> (CTFont, LayerTree.FontSynthesis)? in
-            guard let ctFont = createCTFont(for: font, size: cgSize, weight: weight, isItalic: isItalic) else {
+            guard let ctFont = createCTFont(for: font, size: size, weight: weight, isItalic: isItalic) else {
                 return nil
             }
             return (ctFont, fontSynthesis(for: font, ctFont: ctFont, weight: weight, isItalic: isItalic))
         }
         if faces.isEmpty {
             let fallback =
-                createCTFont(for: .name("Times"), size: cgSize, weight: weight, isItalic: isItalic)
-                ?? CTFontCreateWithName("Times" as CFString, cgSize, nil)
+                createCTFont(for: .name("Times"), size: size, weight: weight, isItalic: isItalic)
+                ?? CTFontCreateWithName("Times" as CFString, size, nil)
             faces = [(fallback, fontSynthesis(for: fallback, weight: weight, isItalic: isItalic))]
         }
         var font = faces[0].0
@@ -554,7 +553,7 @@ struct CGProvider: RendererTypeProvider {
             let cascade = CTFontDescriptorCreateWithAttributes(
                 [kCTFontCascadeListAttribute: descriptors] as CFDictionary
             )
-            font = CTFontCreateCopyWithAttributes(font, cgSize, nil, cascade)
+            font = CTFontCreateCopyWithAttributes(font, size, nil, cascade)
         }
         return SyntheticFont(
             font: font,
@@ -622,10 +621,10 @@ struct CGProvider: RendererTypeProvider {
     func getBounds(from shape: LayerTree.Shape) -> LayerTree.Rect {
         let bounds = createPath(from: shape).boundingBoxOfPath
         return LayerTree.Rect(
-            x: LayerTree.Float(bounds.origin.x),
-            y: LayerTree.Float(bounds.origin.y),
-            width: LayerTree.Float(bounds.width),
-            height: LayerTree.Float(bounds.height)
+            x: bounds.origin.x,
+            y: bounds.origin.y,
+            width: bounds.width,
+            height: bounds.height
         )
     }
 }
@@ -1066,10 +1065,10 @@ struct FilterLayerGeometry {
     /// - Parameter isVector: rasterize as for a vector context (PDF, SwiftUI Canvas): at 2x, without a colour space
     init(filter: LayerTree.FilterLayer, parent: CGContext, maxFilterLayerPixels: Int, isVector: Bool) {
         self.region = CGRect(
-            x: CGFloat(filter.region.x),
-            y: CGFloat(filter.region.y),
-            width: CGFloat(filter.region.width),
-            height: CGFloat(filter.region.height)
+            x: filter.region.x,
+            y: filter.region.y,
+            width: filter.region.width,
+            height: filter.region.height
         )
         let toDevice = parent.userSpaceToDeviceSpaceTransform
         self.toDevice = toDevice
@@ -1220,10 +1219,10 @@ private extension LayerTree.FilterLayer.Effect {
     func isSheared(_ toDevice: CGAffineTransform) -> Bool {
         guard case let .gaussianBlur(stdDeviation: x, stdDeviationY: y) = self else { return false }
         let matrix = LayerTree.Transform.Matrix(
-            a: Float(toDevice.a),
-            b: Float(toDevice.b),
-            c: Float(toDevice.c),
-            d: Float(toDevice.d),
+            a: toDevice.a,
+            b: toDevice.b,
+            c: toDevice.c,
+            d: toDevice.d,
             tx: 0,
             ty: 0
         )
@@ -1234,10 +1233,8 @@ private extension LayerTree.FilterLayer.Effect {
     // The extent of the blur along each axis: a sheared blur is not separable along them.
     func deviceStdDeviation(_ toDevice: CGAffineTransform) -> CGSize? {
         guard case let .gaussianBlur(stdDeviation: x, stdDeviationY: y) = self else { return nil }
-        let sx = CGFloat(x)
-        let sy = CGFloat(y)
-        let width = hypot(sx * toDevice.a, sy * toDevice.c)
-        let height = hypot(sx * toDevice.b, sy * toDevice.d)
+        let width = hypot(x * toDevice.a, y * toDevice.c)
+        let height = hypot(x * toDevice.b, y * toDevice.d)
         let size = CGSize(width: width.isFinite ? width : 0, height: height.isFinite ? height : 0)
         return size.width > 0 || size.height > 0 ? size : nil
     }
@@ -1258,13 +1255,13 @@ private extension LayerTree.FilterLayer {
                     height += 3 * deviation.height
                 }
             case let .offset(dx: dx, dy: dy):
-                let vector = CGSize(width: CGFloat(dx), height: CGFloat(dy)).applying(toDevice)
+                let vector = CGSize(width: dx, height: dy).applying(toDevice)
                 width += abs(vector.width)
                 height += abs(vector.height)
             case let .morphology(_, radiusX: rx, radiusY: ry):
                 // erode and dilate both read pixels up to the radius away
-                let x = CGSize(width: CGFloat(rx), height: 0).applying(toDevice)
-                let y = CGSize(width: 0, height: CGFloat(ry)).applying(toDevice)
+                let x = CGSize(width: rx, height: 0).applying(toDevice)
+                let y = CGSize(width: 0, height: ry).applying(toDevice)
                 width += abs(x.width) + abs(y.width)
                 height += abs(x.height) + abs(y.height)
             case .convolveMatrix(let matrix):
@@ -1414,12 +1411,12 @@ extension CGContext {
 
         let environment = LayerTree.FilterLayer.Environment(
             transform: LayerTree.Transform.Matrix(
-                a: Float(transform.a),
-                b: Float(transform.b),
-                c: Float(transform.c),
-                d: Float(transform.d),
-                tx: Float(transform.tx),
-                ty: Float(transform.ty)
+                a: transform.a,
+                b: transform.b,
+                c: transform.c,
+                d: transform.d,
+                tx: transform.tx,
+                ty: transform.ty
             ),
             blur: { bitmap, x, y in
                 let w = bitmap.width
@@ -1427,7 +1424,7 @@ extension CGContext {
                 bitmap.pixels.withUnsafeMutableBytes { buffer in
                     guard let base = buffer.baseAddress else { return }
                     CGContext.applyGaussianBlur(
-                        CGSize(width: CGFloat(x), height: CGFloat(y)),
+                        CGSize(width: x, height: y),
                         data: base,
                         width: w,
                         height: h,
