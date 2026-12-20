@@ -1,0 +1,115 @@
+//
+//  Renderer.SFSymbolTrueTypeTextTests.swift
+//  SwiftDraw
+//
+//  Created by Simon Whitty on 20/12/26.
+//  Copyright 2026 Simon Whitty
+//
+//  Distributed under the permissive zlib license
+//  Get the latest version from here:
+//
+//  https://github.com/swhitty/SwiftDraw
+//
+//  This software is provided 'as-is', without any express or implied
+//  warranty.  In no event will the authors be held liable for any damages
+//  arising from the use of this software.
+//
+//  Permission is granted to anyone to use this software for any purpose,
+//  including commercial applications, and to alter it and redistribute it
+//  freely, subject to the following restrictions:
+//
+//  1. The origin of this software must not be misrepresented; you must not
+//  claim that you wrote the original software. If you use this software
+//  in a product, an acknowledgment in the product documentation would be
+//  appreciated but is not required.
+//
+//  2. Altered source versions must be plainly marked as such, and must not be
+//  misrepresented as being the original software.
+//
+//  3. This notice may not be removed or altered from any source distribution.
+//
+
+#if !canImport(CoreText)
+import Foundation
+import SwiftDrawDOM
+import Testing
+@testable import SwiftDraw
+
+/// Without CoreText, SF Symbol export outlines text with the glyphs of TrueType fonts, laid out one
+/// glyph per character by advance width. The font is embedded, as a CI container has no system fonts.
+struct SFSymbolTrueTypeTextTests {
+
+    /// Roboto's W, in its 2048 units per em: ink from x 61 to 1773 and y 0 to 1456, advance 1817
+    static func scaled(_ units: Float, size: Float = 35) -> Float {
+        units * size / 2048
+    }
+
+    @Test
+    func textIsOutlined() throws {
+        let paths = try Self.symbolPaths(#"<text font-family="Test" font-size="35" x="14" y="45">W</text>"#)
+        try #require(paths.count == 1)
+        let bounds = paths[0].path.bounds
+        #expect(bounds.minX.isApproximately(14 + Self.scaled(61), tolerance: 0.001))
+        #expect(bounds.maxX.isApproximately(14 + Self.scaled(1773), tolerance: 0.001))
+        #expect(bounds.minY.isApproximately(45 - Self.scaled(1456), tolerance: 0.001))
+        #expect(bounds.maxY.isApproximately(45, tolerance: 0.001))
+    }
+
+    @Test
+    func textAnchorMovesByAdvance() throws {
+        let paths = try Self.symbolPaths(
+            #"<text font-family="Test" font-size="35" x="50" y="45" text-anchor="end">W</text>"#
+        )
+        try #require(paths.count == 1)
+        let origin = 50 - Self.scaled(1817)
+        #expect(paths[0].path.bounds.minX.isApproximately(origin + Self.scaled(61), tolerance: 0.001))
+    }
+
+    /// Letter spacing places each glyph on its own, drawn as a glyph run
+    @Test
+    func letterSpacingSeparatesGlyphs() throws {
+        let paths = try Self.symbolPaths(
+            #"<text font-family="Test" font-size="35" x="0" y="45" letter-spacing="10">WW</text>"#
+        )
+        try #require(paths.count == 1)
+        let second = Self.scaled(1817) + 10
+        #expect(paths[0].path.bounds.maxX.isApproximately(second + Self.scaled(1773), tolerance: 0.001))
+    }
+
+    @Test
+    func symbolHasTextInEveryWeight() throws {
+        let svg = try Self.makeSVG(#"<text font-family="Test" font-size="35" x="14" y="45">W</text>"#)
+        let renderer = SFSymbolRenderer(
+            size: .small,
+            options: [],
+            insets: .init(),
+            insetsUltralight: .init(),
+            insetsBlack: .init(),
+            precision: 3,
+            isLegacyInsets: false
+        )
+        let template = try SFSymbolTemplate.parse(renderer.render(default: svg, ultralight: nil, black: nil))
+        #expect(template.ultralight.contents.paths.count == 1)
+        #expect(template.regular.contents.paths.count == 1)
+        #expect(template.black.contents.paths.count == 1)
+    }
+
+    static func symbolPaths(_ text: String) throws -> [SFSymbolRenderer.SymbolPath] {
+        try SFSymbolRenderer.getPaths(for: makeSVG(text)) ?? []
+    }
+
+    static func makeSVG(_ text: String) throws -> DOM.SVG {
+        let font = try Data(contentsOf: Bundle.test.url(forResource: "Roboto-Regular.ttf")).base64EncodedString()
+        return try DOM.SVG.parse(
+            xml: """
+                <svg width="64" height="64" xmlns="http://www.w3.org/2000/svg">
+                  <style>
+                    @font-face { font-family: Test; src: url(data:font/truetype;base64,\(font)); }
+                  </style>
+                  \(text)
+                </svg>
+                """
+        )
+    }
+}
+#endif
