@@ -38,15 +38,30 @@ import Synchronization
 #endif
 
 /// Crude text where CoreText is missing (Linux, Windows, Android, WASI), so that SF Symbol export can
-/// turn a glyph or two into outlines: one glyph per character from a TrueType font's `cmap`, laid out
-/// by advance width, with no shaping, kerning, ligatures or synthesized bold and oblique. Fonts come
-/// from `@font-face` (TrueType data), then the system's font directories by family name.
+/// turn a glyph or two into outlines: one glyph per character, laid out by advance width, with no
+/// shaping, kerning, ligatures or synthesized bold and oblique.
+///
+/// Glyphs come from faces (`GlyphFace`), which font sources (`FontSource`) give for the fonts of the
+/// text, asked in order: `@font-face` TrueType data, then the system's fonts. Layout uses only each
+/// glyph's advance; its outline is read when the text is drawn, so another source of the same glyphs
+/// changes their shapes and nothing else.
 enum TrueTypeText {
 
-    /// A font and the name its glyph runs carry, to find it again when they are drawn
+    /// A face to draw with, and whether it is a fallback rather than one of the text's own fonts
     struct Face {
-        var name: String
-        var font: TrueTypeFont
+        var glyphs: any GlyphFace
+        var isFallback: Bool
+
+        var name: String { glyphs.name }
+    }
+
+    /// The face a run of shaped text was drawn with, so that a caller can say which font it used
+    struct FaceUsage: Equatable {
+        var fontName: String
+        /// not one of the text's own fonts
+        var isFallback: Bool
+        /// characters that no face has, drawn with the first face's `.notdef` glyph
+        var missing: [Unicode.Scalar] = []
     }
 
     /// Shapes `text` one glyph per Unicode scalar, each from the first face that has it
@@ -54,34 +69,45 @@ enum TrueTypeText {
         _ text: String,
         with attributes: LayerTree.TextAttributes
     ) -> [LayerTree.Builder.ShapedRun] {
+        shape(text, with: attributes).runs
+    }
+
+    /// The shaped runs of `text` and the face each run used
+    static func shape(
+        _ text: String,
+        with attributes: LayerTree.TextAttributes
+    ) -> (runs: [LayerTree.Builder.ShapedRun], usage: [FaceUsage]) {
         let faces = makeFaces(for: attributes)
-        guard !faces.isEmpty else { return [] }
+        guard !faces.isEmpty else { return ([], []) }
         var runs = [LayerTree.Builder.ShapedRun]()
+        var usage = [FaceUsage]()
         var x = LayerTree.Float(0)
         var index = 0
         for scalar in text.unicodeScalars {
             var face = faces[0]
-            var glyph = UInt16(0)
+            var glyph: UInt16?
             for candidate in faces {
-                let found = candidate.font.glyph(for: scalar)
-                if found != 0 {
+                if let found = candidate.glyphs.glyph(for: scalar) {
                     face = candidate
                     glyph = found
                     break
                 }
             }
-            let scale = attributes.size / LayerTree.Float(face.font.unitsPerEm)
-            let advance = LayerTree.Float(face.font.advance(of: glyph)) * scale
-            let shaped = LayerTree.Builder.ShapedGlyph(glyph: glyph, x: x, advance: advance, index: index)
-            if runs.last?.fontName == face.name {
-                runs[runs.count - 1].glyphs.append(shaped)
-            } else {
-                runs.append(LayerTree.Builder.ShapedRun(fontName: face.name, glyphs: [shaped]))
+            let scale = attributes.size / LayerTree.Float(face.glyphs.unitsPerEm)
+            let advance = LayerTree.Float(face.glyphs.advance(of: glyph ?? 0)) * scale
+            let shaped = LayerTree.Builder.ShapedGlyph(glyph: glyph ?? 0, x: x, advance: advance, index: index)
+            if runs.last?.fontName != face.name {
+                runs.append(LayerTree.Builder.ShapedRun(fontName: face.name, glyphs: []))
+                usage.append(FaceUsage(fontName: face.name, isFallback: face.isFallback))
+            }
+            runs[runs.count - 1].glyphs.append(shaped)
+            if glyph == nil {
+                usage[usage.count - 1].missing.append(scalar)
             }
             x += advance
             index += scalar.utf16.count
         }
-        return runs
+        return (runs, usage)
     }
 
     /// The outlines of `text` laid out from `point` on the baseline; nil when no font is found
@@ -97,7 +123,7 @@ enum TrueTypeText {
             guard let face = faces.first(where: { $0.name == run.fontName }) else { continue }
             for glyph in run.glyphs {
                 let origin = LayerTree.Point(point.x + glyph.x, point.y - glyph.y)
-                appendOutline(of: glyph.glyph, in: face.font, size: attributes.size, at: origin, to: path)
+                appendOutline(of: glyph.glyph, in: face.glyphs, size: attributes.size, at: origin, to: path)
             }
         }
         return path
@@ -111,7 +137,7 @@ enum TrueTypeText {
         for (glyph, position) in zip(run.glyphs, run.positions) {
             appendOutline(
                 of: glyph,
-                in: face.font,
+                in: face.glyphs,
                 size: run.attributes.size,
                 at: position,
                 scaleX: run.scaleX,
@@ -124,19 +150,19 @@ enum TrueTypeText {
     /// A glyph's outline at `size`, its origin at `origin` (y down), stretched by `scaleX` about it
     static func appendOutline(
         of glyph: UInt16,
-        in font: TrueTypeFont,
+        in face: any GlyphFace,
         size: LayerTree.Float,
         at origin: LayerTree.Point,
         scaleX: LayerTree.Float = 1,
         to path: LayerTree.Path
     ) {
-        let scale = Double(size) / Double(font.unitsPerEm)
+        let scale = Double(size) / Double(face.unitsPerEm)
         func point(_ x: Double, _ y: Double) -> LayerTree.Point {
             LayerTree.Point(origin.x + LayerTree.Float(x * scale) * scaleX, origin.y - LayerTree.Float(y * scale))
         }
         var current = origin
         var start = origin
-        for segment in font.outline(of: glyph) {
+        for segment in face.outline(of: glyph) {
             switch segment {
             case let .move(x, y):
                 current = point(x, y)
@@ -166,27 +192,124 @@ enum TrueTypeText {
     }
 }
 
-// MARK: - Fonts
+// MARK: - Faces and sources
+
+/// The glyphs of one font: the glyph ids of a run index them. Outlines are in font units, y up.
+protocol GlyphFace: Sendable {
+    /// The name the face's glyph runs carry, to find it again when they are drawn
+    var name: String { get }
+    var unitsPerEm: Int { get }
+    /// The face's glyph for a character, nil when it has none
+    func glyph(for scalar: Unicode.Scalar) -> UInt16?
+    func advance(of glyph: UInt16) -> Int
+    func outline(of glyph: UInt16) -> [TrueTypeFont.Segment]
+}
+
+/// Somewhere faces come from, asked in turn for each font of the text
+protocol FontSource: Sendable {
+    /// The face of one of the text's fonts nearest the weight and slant asked for; nil when this source lacks it
+    mutating func face(for font: LayerTree.TextAttributes.Font, weight: Int, isItalic: Bool) -> (any GlyphFace)?
+    /// Faces for the characters the text's own fonts lack, in order
+    mutating func fallbackFaces() -> [any GlyphFace]
+}
+
+/// A face read from a TrueType file
+struct TrueTypeFace: GlyphFace {
+    var name: String
+    var font: TrueTypeFont
+
+    var unitsPerEm: Int { font.unitsPerEm }
+
+    func glyph(for scalar: Unicode.Scalar) -> UInt16? {
+        let glyph = font.glyph(for: scalar)
+        return glyph == 0 ? nil : glyph
+    }
+
+    func advance(of glyph: UInt16) -> Int {
+        font.advance(of: glyph)
+    }
+
+    func outline(of glyph: UInt16) -> [TrueTypeFont.Segment] {
+        font.outline(of: glyph)
+    }
+}
 
 extension TrueTypeText {
 
-    /// The faces to draw `attributes` with, in order: each of its fonts that is found, then the
-    /// sans-serif fallbacks, then any installed font
+    /// The faces to draw `attributes` with, in order: each of its fonts from the first source that has
+    /// it, then each source's fallbacks
     static func makeFaces(for attributes: LayerTree.TextAttributes) -> [Face] {
-        state.withLock { state in
+        sources.withLock { sources in
             var faces = [Face]()
-            func append(_ face: Face?) {
+            func append(_ face: (any GlyphFace)?, isFallback: Bool) {
                 guard let face, !faces.contains(where: { $0.name == face.name }) else { return }
-                faces.append(face)
+                faces.append(Face(glyphs: face, isFallback: isFallback))
             }
             for font in attributes.font {
-                append(state.face(for: font, weight: attributes.weight, isItalic: attributes.isItalic))
+                for index in sources.indices {
+                    if let face = sources[index].face(
+                        for: font,
+                        weight: attributes.weight,
+                        isItalic: attributes.isItalic
+                    ) {
+                        append(face, isFallback: false)
+                        break
+                    }
+                }
             }
-            append(state.systemFace(families: genericFamilies["sans-serif"]!, weight: 400, isItalic: false))
-            append(state.anySystemFace())
+            for index in sources.indices {
+                sources[index].fallbackFaces().forEach { append($0, isFallback: true) }
+            }
             return faces
         }
     }
+
+    /// The sources fonts are looked for in, in order
+    private static let sources = Mutex<[any FontSource]>([EmbeddedFonts(), SystemFonts()])
+}
+
+// MARK: - @font-face
+
+/// TrueType fonts embedded in the document with `@font-face`
+struct EmbeddedFonts: FontSource {
+    /// fonts read from their data, or nil when it could not be read
+    private var fonts = [Data: TrueTypeFont?]()
+
+    mutating func face(for font: LayerTree.TextAttributes.Font, weight: Int, isItalic: Bool) -> (any GlyphFace)? {
+        switch font {
+        case .truetype(let data):
+            return face(for: data)
+        case .synthesized(let font, _):
+            return face(for: font, weight: weight, isItalic: isItalic)
+        case .name, .postScript:
+            return nil
+        }
+    }
+
+    func fallbackFaces() -> [any GlyphFace] {
+        []
+    }
+
+    private mutating func face(for data: Data) -> TrueTypeFace? {
+        if fonts[data] == nil {
+            do {
+                fonts[data] = .some(try TrueTypeFont(data: data))
+            } catch TrueTypeFont.Error.unsupportedOutlines {
+                LogSink.warning("text outlines from CFF fonts are not supported.")
+                fonts[data] = .some(nil)
+            } catch {
+                fonts[data] = .some(nil)
+            }
+        }
+        guard let font = fonts[data] ?? nil else { return nil }
+        return TrueTypeFace(name: "data:\(font.postScriptName ?? "font"):\(data.count)", font: font)
+    }
+}
+
+// MARK: - System fonts
+
+/// The TrueType fonts installed in the system's font directories, by family, full or PostScript name
+struct SystemFonts: FontSource {
 
     /// Families installed on Linux, Windows and Android in place of the names SwiftDraw gives the generic
     /// families, and of their common relatives
@@ -203,7 +326,7 @@ extension TrueTypeText {
         ]
     }()
 
-    static var fontDirectories: [String] {
+    static var directories: [String] {
         #if os(WASI)
         return []
         #elseif os(Windows)
@@ -219,132 +342,103 @@ extension TrueTypeText {
         #endif
     }
 
-    private static let state = Mutex(FontState())
-
     /// An installed font, read once for its names, weight and slant
-    struct SystemFont {
+    struct Entry {
         var path: String
         var names: Set<String>
         var weight: Int
         var isItalic: Bool
     }
 
-    struct FontState {
-        /// installed fonts, found on first use
-        var system: [SystemFont]?
-        /// fonts read by path, or nil when they could not be read
-        var loaded = [String: TrueTypeFont?]()
-        var embedded = [Data: TrueTypeFont?]()
+    /// installed fonts, found on first use
+    private var entries: [Entry]?
+    /// fonts read by path, or nil when they could not be read
+    private var loaded = [String: TrueTypeFont?]()
 
-        mutating func face(
-            for font: LayerTree.TextAttributes.Font,
-            weight: Int,
-            isItalic: Bool
-        ) -> Face? {
-            switch font {
-            case .truetype(let data):
-                return embeddedFace(data)
-            case .name(let name):
-                let key = name.lowercased()
-                return systemFace(
-                    families: [key] + (TrueTypeText.genericFamilies[key] ?? []),
-                    weight: weight,
-                    isItalic: isItalic
-                )
-            case .postScript(let name):
-                return systemFace(families: [name.lowercased()], weight: weight, isItalic: isItalic)
-            case .synthesized(let font, _):
-                return face(for: font, weight: weight, isItalic: isItalic)
-            }
-        }
-
-        mutating func embeddedFace(_ data: Data) -> Face? {
-            if embedded[data] == nil {
-                do {
-                    embedded[data] = .some(try TrueTypeFont(data: data))
-                } catch TrueTypeFont.Error.unsupportedOutlines {
-                    LogSink.warning("text outlines from CFF fonts are not supported.")
-                    embedded[data] = .some(nil)
-                } catch {
-                    embedded[data] = .some(nil)
-                }
-            }
-            guard let font = embedded[data] ?? nil else { return nil }
-            return Face(name: "data:\(font.postScriptName ?? "font"):\(data.count)", font: font)
-        }
-
-        /// The installed face of the first of `families` found (by family, full or PostScript name),
-        /// nearest in weight and slant
-        mutating func systemFace(families: [String], weight: Int, isItalic: Bool) -> Face? {
-            let system = loadSystemFonts()
-            for family in families.map({ $0.lowercased() }) {
-                let candidates = system.filter { $0.names.contains(family) }
-                let best = candidates.min { a, b in
-                    distance(a, weight: weight, isItalic: isItalic) < distance(b, weight: weight, isItalic: isItalic)
-                }
-                if let best, let face = loadFace(at: best.path) {
-                    return face
-                }
-            }
+    mutating func face(for font: LayerTree.TextAttributes.Font, weight: Int, isItalic: Bool) -> (any GlyphFace)? {
+        switch font {
+        case .name(let name):
+            let key = name.lowercased()
+            return face(families: [key] + (Self.genericFamilies[key] ?? []), weight: weight, isItalic: isItalic)
+        case .postScript(let name):
+            return face(families: [name], weight: weight, isItalic: isItalic)
+        case .synthesized(let font, _):
+            return face(for: font, weight: weight, isItalic: isItalic)
+        case .truetype:
             return nil
         }
+    }
 
-        /// Any installed font, the first by path
-        mutating func anySystemFace() -> Face? {
-            for font in loadSystemFonts() {
-                if let face = loadFace(at: font.path) { return face }
+    /// The sans-serif fallbacks, then any installed font (the first by path)
+    mutating func fallbackFaces() -> [any GlyphFace] {
+        var faces = [any GlyphFace]()
+        if let sans = face(families: Self.genericFamilies["sans-serif"]!, weight: 400, isItalic: false) {
+            faces.append(sans)
+        }
+        for entry in loadEntries() {
+            if let any = load(entry.path) {
+                faces.append(any)
+                break
             }
+        }
+        return faces
+    }
+
+    /// The installed face of the first of `families` found, nearest in weight and slant
+    private mutating func face(families: [String], weight: Int, isItalic: Bool) -> TrueTypeFace? {
+        let entries = loadEntries()
+        for family in families.map({ $0.lowercased() }) {
+            let best = entries.filter { $0.names.contains(family) }.min { a, b in
+                Self.distance(a, weight: weight, isItalic: isItalic)
+                    < Self.distance(b, weight: weight, isItalic: isItalic)
+            }
+            if let best, let face = load(best.path) {
+                return face
+            }
+        }
+        return nil
+    }
+
+    private static func distance(_ entry: Entry, weight: Int, isItalic: Bool) -> Int {
+        abs(entry.weight - weight) + (entry.isItalic == isItalic ? 0 : 1000)
+    }
+
+    private mutating func load(_ path: String) -> TrueTypeFace? {
+        if loaded[path] == nil {
+            loaded[path] = .some(Self.readFont(at: path))
+        }
+        guard let font = loaded[path] ?? nil else { return nil }
+        return TrueTypeFace(name: path, font: font)
+    }
+
+    private static func readFont(at path: String) -> TrueTypeFont? {
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe) else {
             return nil
         }
+        return try? TrueTypeFont(data: data)
+    }
 
-        func distance(_ font: SystemFont, weight: Int, isItalic: Bool) -> Int {
-            abs(font.weight - weight) + (font.isItalic == isItalic ? 0 : 1000)
-        }
-
-        mutating func loadFace(at path: String) -> Face? {
-            if loaded[path] == nil {
-                loaded[path] = .some(Self.readFont(at: path))
-            }
-            guard let font = loaded[path] ?? nil else { return nil }
-            return Face(name: path, font: font)
-        }
-
-        static func readFont(at path: String) -> TrueTypeFont? {
-            guard let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe) else {
-                return nil
-            }
-            return try? TrueTypeFont(data: data)
-        }
-
-        mutating func loadSystemFonts() -> [SystemFont] {
-            if let system { return system }
-            var fonts = [SystemFont]()
-            for directory in TrueTypeText.fontDirectories {
-                guard let enumerator = FileManager.default.enumerator(atPath: directory) else { continue }
-                var paths = [String]()
-                while let file = enumerator.nextObject() as? String {
-                    let lowercased = file.lowercased()
-                    if lowercased.hasSuffix(".ttf") || lowercased.hasSuffix(".otf") {
-                        paths.append(directory + "/" + file)
-                    }
-                }
-                for path in paths.sorted() {
-                    // only the names are kept: the font is read again when it is drawn
-                    guard let font = Self.readFont(at: path) else { continue }
-                    let names = [font.familyName, font.fullName, font.postScriptName].compactMap { $0?.lowercased() }
-                    fonts.append(
-                        SystemFont(
-                            path: path,
-                            names: Set(names),
-                            weight: font.weight,
-                            isItalic: font.isItalic
-                        )
-                    )
+    private mutating func loadEntries() -> [Entry] {
+        if let entries { return entries }
+        var entries = [Entry]()
+        for directory in Self.directories {
+            guard let enumerator = FileManager.default.enumerator(atPath: directory) else { continue }
+            var paths = [String]()
+            while let file = enumerator.nextObject() as? String {
+                let lowercased = file.lowercased()
+                if lowercased.hasSuffix(".ttf") || lowercased.hasSuffix(".otf") {
+                    paths.append(directory + "/" + file)
                 }
             }
-            system = fonts
-            return fonts
+            for path in paths.sorted() {
+                // only the names are kept: the font is read again when it is drawn
+                guard let font = Self.readFont(at: path) else { continue }
+                let names = [font.familyName, font.fullName, font.postScriptName].compactMap { $0?.lowercased() }
+                entries.append(Entry(path: path, names: Set(names), weight: font.weight, isItalic: font.isItalic))
+            }
         }
+        self.entries = entries
+        return entries
     }
 }
 #endif

@@ -94,6 +94,27 @@ struct SFSymbolTrueTypeTextTests {
         #expect(template.black.contents.paths.count == 1)
     }
 
+    /// Each run records the face it used, and the characters no face has
+    @Test
+    func shapingRecordsTheFaceEachRunUsed() throws {
+        let font = try Data(contentsOf: Bundle.test.url(forResource: "Roboto-Regular.ttf"))
+        let attributes = LayerTree.TextAttributes(
+            color: .none,
+            font: [.truetype(font)],
+            size: 35,
+            anchor: .start,
+            baseline: .auto
+        )
+        let (runs, usage) = TrueTypeText.shape("W\u{4E00}", with: attributes)
+        try #require(runs.count == 1)
+        #expect(runs[0].glyphs.map(\.glyph) == [59, 0])
+        #expect(
+            usage == [
+                TrueTypeText.FaceUsage(fontName: runs[0].fontName, isFallback: false, missing: ["\u{4E00}"])
+            ]
+        )
+    }
+
     static func symbolPaths(_ text: String) throws -> [SFSymbolRenderer.SymbolPath] {
         try SFSymbolRenderer.getPaths(for: makeSVG(text)) ?? []
     }
