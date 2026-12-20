@@ -273,7 +273,7 @@ extension XMLParser {
         guard
             let paddedCode = padHex(code),
             paddedCode.count == 6 || paddedCode.count == 8,
-            let hex = Int(paddedCode, radix: 16)
+            let hex = UInt32(paddedCode, radix: 16)
         else {
             throw Error.invalid
         }
