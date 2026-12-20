@@ -114,6 +114,9 @@ struct WOFF {
         let flavor = data.readUInt32(at: &offset)
         let length = data.readUInt32(at: &offset)
         let numTables = data.readUInt16(at: &offset)
+        guard sfntTableCountLimit.contains(numTables) else {
+            throw WOFFError.invalidHeader
+        }
         let reserved = data.readUInt16(at: &offset)
         let totalSfntSize = data.readUInt32(at: &offset)
         let majorVersion = data.readUInt16(at: &offset)
@@ -184,18 +187,17 @@ struct WOFF {
         var tableDataMap: [(entry: TableDirectoryEntry, data: Data)] = []
 
         for table in tables {
-            let tableOffset = Int(table.offset)
-            let compLength = Int(table.compLength)
-            let origLength = Int(table.origLength)
-
-            guard tableOffset + compLength <= data.count else {
+            guard
+                let range = data.byteRange(offset: table.offset, length: table.compLength),
+                let origLength = Int(exactly: table.origLength)
+            else {
                 throw WOFFError.invalidCompressedData
             }
 
-            let compressedTableData = data.subdata(in: tableOffset..<(tableOffset + compLength))
+            let compressedTableData = data.subdata(in: range)
 
             let tableData: Data
-            if compLength == origLength {
+            if range.count == origLength {
                 // Table is not compressed
                 tableData = compressedTableData
             } else {
@@ -207,10 +209,13 @@ struct WOFF {
         }
 
         // Build a proper sfnt file
-        return buildSfntFile(flavor: flavor, tables: tableDataMap)
+        return try buildSfntFile(flavor: flavor, tables: tableDataMap)
     }
 
-    private static func buildSfntFile(flavor: UInt32, tables: [(entry: TableDirectoryEntry, data: Data)]) -> Data {
+    private static func buildSfntFile(
+        flavor: UInt32,
+        tables: [(entry: TableDirectoryEntry, data: Data)]
+    ) throws -> Data {
         let numTables = UInt16(tables.count)
 
         // Calculate searchRange, entrySelector, rangeShift
@@ -241,13 +246,15 @@ struct WOFF {
         var tableOffsets: [(tag: String, checksum: UInt32, offset: UInt32, length: UInt32)] = []
 
         for (entry, tableData) in tables {
-            let checksum = entry.origChecksum
-            let length = UInt32(tableData.count)
-            tableOffsets.append((entry.tag, checksum, currentOffset, length))
-
             // Advance offset, padding to 4-byte boundary
-            let paddedLength = (length + 3) & ~3
-            currentOffset += paddedLength
+            guard
+                let length = UInt32(exactly: tableData.count),
+                let nextOffset = sfntOffset(currentOffset, advancedBy: tableData.count)
+            else {
+                throw WOFFError.invalidTableDirectory
+            }
+            tableOffsets.append((entry.tag, entry.origChecksum, currentOffset, length))
+            currentOffset = nextOffset
         }
 
         // Write table directory (sorted by tag for binary search)
@@ -343,17 +350,16 @@ struct WOFF {
             offset += 4  // Skip length
 
             if tag == "name" {
-                nameTableOffset = Int(tableOffset)
+                nameTableOffset = Int(exactly: tableOffset)
                 break
             }
         }
 
-        guard let nameTableOffset else { return nil }
+        guard let nameTableOffset, fontData.byteRange(offset: nameTableOffset, length: 6) != nil else {
+            return nil
+        }
 
         offset = nameTableOffset
-
-        // Read the name table header
-        guard offset + 6 <= fontData.count else { return nil }
 
         _ = fontData.readUInt16(at: &offset)  // format
         let count = fontData.readUInt16(at: &offset)
@@ -374,9 +380,9 @@ struct WOFF {
             if nameID == 6 {
                 // storageOffset is relative to the start of the name table
                 let actualOffset = nameTableOffset + Int(storageOffset) + Int(stringOffset)
-                guard actualOffset + Int(length) <= fontData.count else { return nil }
+                guard let range = fontData.byteRange(offset: actualOffset, length: length) else { return nil }
 
-                let nameData = fontData.subdata(in: actualOffset..<(actualOffset + Int(length)))
+                let nameData = fontData.subdata(in: range)
 
                 // Decode based on platform
                 if platformID == 1 {  // Macintosh
