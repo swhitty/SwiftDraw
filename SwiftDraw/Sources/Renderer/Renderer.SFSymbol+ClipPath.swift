@@ -29,16 +29,14 @@
 //  3. This notice may not be removed or altered from any source distribution.
 //
 
-#if canImport(CoreGraphics)
-import Foundation
-import CoreGraphics
 import SwiftDrawDOM
 
 extension SFSymbolRenderer {
 
     /// Bake the intersection of `path` with the union of `clipShapes` into a single LayerTree.Path.
     /// Returns `nil` when the result is empty (path lies entirely outside the clip region).
-    /// Returns the original `path` unchanged when the running platform predates CGPath boolean ops.
+    /// Where boolean operations aren't available, returns `nil` when the path's bounds lie outside the clip's
+    /// and the original `path` unchanged otherwise.
     /// `clipCTM` is applied to each clip shape so it sits in the same coordinate space as `path`.
     static func intersect(
         path: LayerTree.Path,
@@ -48,9 +46,7 @@ extension SFSymbolRenderer {
         clipCTM: LayerTree.Transform.Matrix
     ) -> LayerTree.Path? {
         guard !clipShapes.isEmpty else { return path }
-
-        let pathCG = CGProvider().createPath(from: .path(path))
-        guard !pathCG.isEmpty else { return nil }
+        guard !path.segments.isEmpty else { return nil }
 
         let unitsTransform: LayerTree.Transform.Matrix
         switch clipUnits {
@@ -69,51 +65,34 @@ extension SFSymbolRenderer {
             )
         }
 
-        let clipCG = makeUnionedCGPath(
-            from: clipShapes,
-            preCTM: unitsTransform,
-            postCTM: clipCTM
-        )
-        guard !clipCG.isEmpty else { return nil }
+        let clip = makeClipPath(from: clipShapes, preCTM: unitsTransform, postCTM: clipCTM)
+        guard !clip.segments.isEmpty else { return nil }
 
-        let rule: CGPathFillRule = (clipRule == .evenodd) ? .evenOdd : .winding
-
-        if #available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *) {
-            let intersected = pathCG.intersection(clipCG, using: rule)
-            if intersected.isEmpty { return nil }
-            return intersected.makePath()
-        } else {
-            // Fall back for older deployment targets: keep the path when its bbox lies
-            // entirely inside the clip bbox; drop it when entirely outside; otherwise
-            // pass it through unchanged so existing behavior is preserved.
-            return fallbackIntersect(pathCG: pathCG, clipCG: clipCG, original: path)
-        }
+        let intersected = path.intersection(clip, rule: clipRule ?? .nonzero)
+        return intersected.segments.isEmpty ? nil : intersected
     }
 
-    private static func makeUnionedCGPath(
+    /// Every clip shape in one path, in the space of the clipped path.
+    private static func makeClipPath(
         from clipShapes: [LayerTree.ClipShape],
         preCTM: LayerTree.Transform.Matrix,
         postCTM: LayerTree.Transform.Matrix
-    ) -> CGPath {
-        let provider = CGProvider()
-        let union = CGMutablePath()
+    ) -> LayerTree.Path {
+        var segments = [LayerTree.Path.Segment]()
         for clipShape in clipShapes {
             let combined =
                 preCTM
                 .concatenated(clipShape.transform)
                 .concatenated(postCTM)
-            let transform = provider.createTransform(from: combined)
-            let shapePath = provider.createPath(from: clipShape.shape)
-            union.addPath(shapePath, transform: transform)
+            segments += clipShape.shape.path.applying(matrix: combined).segments
         }
-        return union
-    }
-
-    private static func fallbackIntersect(pathCG: CGPath, clipCG: CGPath, original: LayerTree.Path) -> LayerTree.Path? {
-        let pathBounds = pathCG.boundingBoxOfPath
-        let clipBounds = clipCG.boundingBoxOfPath
-        if !pathBounds.intersects(clipBounds) { return nil }
-        return original
+        return LayerTree.Path(segments)
     }
 }
-#endif
+
+private extension LayerTree.Rect {
+
+    func intersects(_ other: LayerTree.Rect) -> Bool {
+        minX <= other.maxX && other.minX <= maxX && minY <= other.maxY && other.minY <= maxY
+    }
+}

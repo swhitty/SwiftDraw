@@ -29,8 +29,6 @@
 //  3. This notice may not be removed or altered from any source distribution.
 //
 
-#if canImport(CoreGraphics)
-import CoreGraphics
 import SwiftDrawDOM
 import Testing
 @testable import SwiftDraw
@@ -91,7 +89,7 @@ struct RendererSFSymbolFillStrokeTests {
         let paths = try getPaths(shape)
         let path = try #require(paths.first).path
         #expect(path.subpaths.count == 2)
-        #expect(!CGProvider().createPath(from: .path(path)).contains(CGPoint(x: 12, y: 12)))
+        #expect(path.contains([LayerTree.Point(12, 12)]) == [false])
     }
 
     // a stroke that is covered by the strokes around it is still part of the shape: the counters of the B stay open
@@ -104,10 +102,10 @@ struct RendererSFSymbolFillStrokeTests {
         let paths = try getPaths(
             #"<path d="\#(d)" fill="none" stroke="black" stroke-width="\#(strokeWidth)" stroke-linejoin="round"/>"#
         )
-        let cgPath = CGProvider().createPath(from: .path(try #require(paths.first).path))
-        #expect(!cgPath.contains(CGPoint(x: 10, y: 7.9)), "upper counter")
-        #expect(!cgPath.contains(CGPoint(x: 10, y: 15.9)), "lower counter")
-        #expect(cgPath.contains(CGPoint(x: 6.75, y: 12)), "stem")
+        let path = try #require(paths.first).path
+        let points = [LayerTree.Point(10, 7.9), LayerTree.Point(10, 15.9), LayerTree.Point(6.75, 12)]
+        // upper counter, lower counter, stem
+        #expect(path.contains(points) == [false, false, true])
     }
 
     // the dot is a ring in the lightest weight, so the hole is kept but has no size in the others
@@ -150,9 +148,7 @@ struct RendererSFSymbolFillStrokeTests {
         #expect(paths.count == 1)
         #expect(path.subpaths.count == 2)
         #expect(path.bounds.width.isApproximately(18, tolerance: 0.01))
-        let cgPath = CGProvider().createPath(from: .path(path))
-        #expect(!cgPath.contains(CGPoint(x: 12, y: 12)))
-        #expect(cgPath.contains(CGPoint(x: 8.5, y: 12)))
+        #expect(path.contains([LayerTree.Point(12, 12), LayerTree.Point(8.5, 12)]) == [false, true])
     }
 
     @Test func layerClassIsKept() throws {
@@ -243,4 +239,3 @@ struct RendererSFSymbolFillStrokeTests {
         )
     }
 }
-#endif
