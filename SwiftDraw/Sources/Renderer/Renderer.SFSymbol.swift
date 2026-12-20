@@ -78,26 +78,73 @@ public struct SFSymbolRenderer {
         self.fonts = SVGFonts.resolve(fonts)
     }
 
-    public func render(regular: URL, ultralight: URL?, black: URL?) throws -> String {
-        let regularDOM = try DOM.SVG.parse(fileURL: regular)
-        let ultralightDOM = try makeVariant(
-            regular: regular,
-            explicit: ultralight,
-            scale: ultralightStrokeScale,
-            variant: .ultralight
-        )
-        let blackDOM = try makeVariant(
-            regular: regular,
-            explicit: black,
-            scale: blackStrokeScale,
-            variant: .black
-        )
-        return try render(default: regularDOM, ultralight: ultralightDOM, black: blackDOM)
+    /// The template and the insets it was aligned with.
+    public struct Result: Sendable {
+        /// The SF Symbol template, as SVG.
+        public var svg: String
+
+        /// The insets the regular variant was aligned with, in the units of its source SVG.
+        ///
+        /// Every edge is set: an edge left as `auto` holds the value it was given. Passing them back
+        /// to the renderer aligns the symbol exactly as before, so they can start an edit.
+        public var insets: CommandLine.Insets
+
+        /// The insets the ultralight variant was aligned with, every edge set.
+        public var insetsUltralight: CommandLine.Insets
+
+        /// The insets the black variant was aligned with, every edge set.
+        public var insetsBlack: CommandLine.Insets
     }
 
+    public func render(regular: URL, ultralight: URL?, black: URL?) throws -> String {
+        try render(
+            default: DOM.SVG.parse(fileURL: regular),
+            ultralight: makeVariant(
+                regular: { try DOM.SVG.parse(fileURL: regular) },
+                explicit: ultralight.map { try DOM.SVG.parse(fileURL: $0) },
+                scale: ultralightStrokeScale,
+                variant: .ultralight
+            ),
+            black: makeVariant(
+                regular: { try DOM.SVG.parse(fileURL: regular) },
+                explicit: black.map { try DOM.SVG.parse(fileURL: $0) },
+                scale: blackStrokeScale,
+                variant: .black
+            )
+        )
+    }
+
+    /// Renders the SF Symbol template from SVG documents in memory.
+    ///
+    /// Unlike ``render(regular:ultralight:black:)``, the insets each variant was aligned with are returned
+    /// rather than logged.
+    /// - Parameters:
+    ///   - regular: the SVG for the regular weight.
+    ///   - ultralight: an SVG for the ultralight weight; otherwise derived from `regular`.
+    ///   - black: an SVG for the black weight; otherwise derived from `regular`.
+    public func render(regular: Data, ultralight: Data? = nil, black: Data? = nil) throws -> Result {
+        try makeResult(
+            default: DOM.SVG.parse(data: regular),
+            ultralight: makeVariant(
+                regular: { try DOM.SVG.parse(data: regular) },
+                explicit: ultralight.map { try DOM.SVG.parse(data: $0) },
+                scale: ultralightStrokeScale,
+                variant: .ultralight
+            ),
+            black: makeVariant(
+                regular: { try DOM.SVG.parse(data: regular) },
+                explicit: black.map { try DOM.SVG.parse(data: $0) },
+                scale: blackStrokeScale,
+                variant: .black
+            )
+        )
+    }
+
+    /// The SVG for a variant: the explicit one, or the regular one with its strokes scaled.
+    /// `regular` parses a fresh copy, as scaling changes the DOM in place.
     private func makeVariant(
-        regular: URL,
-        explicit: URL?,
+        regular: () throws -> DOM.SVG,
+        explicit: DOM.SVG?,
         scale: StrokeWidthScale?,
         variant: Variant
     ) throws -> DOM.SVG? {
@@ -105,10 +152,10 @@ public struct SFSymbolRenderer {
             if scale != nil {
                 LogSink.warning("explicit --\(variant.rawValue) overrides --\(variant.rawValue)-stroke-width.")
             }
-            return try DOM.SVG.parse(fileURL: explicit)
+            return explicit
         }
         guard let scale else { return nil }
-        let dom = try DOM.SVG.parse(fileURL: regular)
+        let dom = try regular()
         let count = StrokeWidthScaler.scale(dom, by: scale)
         if count == 0 {
             LogSink.warning("--\(variant.rawValue)-stroke-width has no effect: source SVG has no stroke-width values.")
@@ -116,7 +163,16 @@ public struct SFSymbolRenderer {
         return dom
     }
 
+    /// Renders the template, logging the insets each variant was aligned with as the command line prints them.
     func render(default image: DOM.SVG, ultralight: DOM.SVG?, black: DOM.SVG?) throws -> String {
+        let result = try makeResult(default: image, ultralight: ultralight, black: black)
+        Self.printInsets(result.insets, variant: .regular)
+        Self.printInsets(result.insetsUltralight, variant: .ultralight)
+        Self.printInsets(result.insetsBlack, variant: .black)
+        return result.svg
+    }
+
+    func makeResult(default image: DOM.SVG, ultralight: DOM.SVG?, black: DOM.SVG?) throws -> Result {
         let variants = Self.getVariantPaths(regular: image, ultralight: ultralight, black: black, fonts: fonts)
         guard let pathsRegular = variants.regular else {
             throw Error("No valid content found.")
@@ -132,7 +188,9 @@ public struct SFSymbolRenderer {
             for: .regular
         )
         template.regular.appendPaths(pathsRegular, from: boundsRegular, isLegacy: isLegacyInsets)
+        let insetsRegular = Self.makeInsets(from: boundsRegular, in: image)
 
+        let insetsUltralight: CommandLine.Insets
         if let ultralight = ultralight,
             let paths = variants.ultralight
         {
@@ -143,6 +201,7 @@ public struct SFSymbolRenderer {
                 for: .ultralight
             )
             template.ultralight.appendPaths(paths, from: bounds, isLegacy: isLegacyInsets)
+            insetsUltralight = Self.makeInsets(from: bounds, in: ultralight)
         } else {
             let bounds = try makeBounds(
                 svg: image,
@@ -151,13 +210,16 @@ public struct SFSymbolRenderer {
                 for: .ultralight
             )
             template.ultralight.appendPaths(pathsRegular, from: bounds, isLegacy: isLegacyInsets)
+            insetsUltralight = Self.makeInsets(from: bounds, in: image)
         }
 
+        let insetsBlack: CommandLine.Insets
         if let black = black,
             let paths = variants.black
         {
             let bounds = try makeBounds(svg: black, paths: paths, destination: template.black.bounds, for: .black)
             template.black.appendPaths(paths, from: bounds, isLegacy: isLegacyInsets)
+            insetsBlack = Self.makeInsets(from: bounds, in: black)
         } else {
             let bounds = try makeBounds(
                 svg: image,
@@ -166,6 +228,7 @@ public struct SFSymbolRenderer {
                 for: .black
             )
             template.black.appendPaths(pathsRegular, from: bounds, isLegacy: isLegacyInsets)
+            insetsBlack = Self.makeInsets(from: bounds, in: image)
         }
 
         template.normalizeVariants()
@@ -174,8 +237,22 @@ public struct SFSymbolRenderer {
 
         let element = try XML.Formatter.SVG(formatter: formatter).makeElement(from: template.svg)
         let formatter = XML.Formatter(spaces: 4)
-        let result = formatter.encodeRootElement(element)
-        return result
+        return Result(
+            svg: formatter.encodeRootElement(element),
+            insets: insetsRegular,
+            insetsUltralight: insetsUltralight,
+            insetsBlack: insetsBlack
+        )
+    }
+
+    /// The insets that select `bounds` from the edges of `svg`.
+    static func makeInsets(from bounds: LayerTree.Rect, in svg: DOM.SVG) -> CommandLine.Insets {
+        CommandLine.Insets(
+            top: bounds.minY,
+            left: bounds.minX,
+            bottom: svg.height - bounds.maxY,
+            right: svg.width - bounds.maxX
+        )
     }
 
     func makeSymbolStyleSheet(from stylesheet: DOM.StyleSheet) -> DOM.StyleSheet {
@@ -261,13 +338,6 @@ extension SFSymbolRenderer {
             throw Error("Invalid insets")
         }
 
-        Self.printInsets(
-            top: top,
-            left: left,
-            bottom: bottom,
-            right: right,
-            variant: variant
-        )
         return LayerTree.Rect(x: left, y: top, width: boundsWidth, height: boundsHeight)
     }
 
@@ -281,7 +351,6 @@ extension SFSymbolRenderer {
         let bottom = insets.bottom ?? (height - auto.maxY)
         let right = insets.right ?? (width - auto.maxX)
 
-        Self.printInsets(top: top, left: left, bottom: bottom, right: right, variant: variant)
         guard !insets.isEmpty else {
             return auto
         }
@@ -743,14 +812,17 @@ extension SFSymbolRenderer {
         return dom
     }
 
-    static func printInsets(top: Double, left: Double, bottom: Double, right: Double, variant: Variant) {
+    static func printInsets(_ insets: CommandLine.Insets, variant: Variant) {
         let formatter = NumberFormatter()
         formatter.locale = .init(identifier: "en_US")
         formatter.maximumFractionDigits = 4
-        let top = formatter.string(from: top as NSNumber)!
-        let left = formatter.string(from: left as NSNumber)!
-        let bottom = formatter.string(from: bottom as NSNumber)!
-        let right = formatter.string(from: right as NSNumber)!
+        func format(_ value: Double?) -> String {
+            value.map { formatter.string(from: $0 as NSNumber)! } ?? "auto"
+        }
+        let top = format(insets.top)
+        let left = format(insets.left)
+        let bottom = format(insets.bottom)
+        let right = format(insets.right)
 
         switch variant {
         case .regular:
