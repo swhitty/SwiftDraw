@@ -73,6 +73,7 @@ public struct AsyncSVGView<Content>: View where Content: View {
 
     private let request: URLRequest?
     private let options: SVG.Options
+    private let fonts: SVGFonts?
     private let transaction: Transaction
     private let content: (AsyncSVGPhase, SVGViewConfiguration) -> Content
     private var svgViewConfiguration = SVGViewConfiguration()
@@ -84,18 +85,21 @@ public struct AsyncSVGView<Content>: View where Content: View {
     /// Loads and displays an SVG from a URL.
     public init(
         url: URL?,
-        options: SVG.Options = .default
+        options: SVG.Options = .default,
+        fonts: SVGFonts? = nil
     ) where Content == SVGView? {
-        self.init(request: url.map { URLRequest(url: $0) }, options: options)
+        self.init(request: url.map { URLRequest(url: $0) }, options: options, fonts: fonts)
     }
 
     /// Loads and displays an SVG using a URL request.
     public init(
         request: URLRequest?,
-        options: SVG.Options = .default
+        options: SVG.Options = .default,
+        fonts: SVGFonts? = nil
     ) where Content == SVGView? {
         self.request = request
         self.options = options
+        self.fonts = fonts
         self.transaction = Transaction()
         self.content = { phase, configuration in
             phase.svg.map {
@@ -119,12 +123,14 @@ public struct AsyncSVGView<Content>: View where Content: View {
     public init<I, P>(
         url: URL?,
         options: SVG.Options = .default,
+        fonts: SVGFonts? = nil,
         @ViewBuilder content: @escaping (SVG) -> I,
         @ViewBuilder placeholder: @escaping () -> P
     ) where Content == _ConditionalContent<I, P>, I: View, P: View {
         self.init(
             request: url.map { URLRequest(url: $0) },
             options: options,
+            fonts: fonts,
             content: content,
             placeholder: placeholder
         )
@@ -135,10 +141,11 @@ public struct AsyncSVGView<Content>: View where Content: View {
     public init<I, P>(
         request: URLRequest?,
         options: SVG.Options = .default,
+        fonts: SVGFonts? = nil,
         @ViewBuilder content: @escaping (SVG) -> I,
         @ViewBuilder placeholder: @escaping () -> P
     ) where Content == _ConditionalContent<I, P>, I: View, P: View {
-        self.init(request: request, options: options) { phase in
+        self.init(request: request, options: options, fonts: fonts) { phase in
             if let svg = phase.svg {
                 content(svg)
             } else {
@@ -151,12 +158,14 @@ public struct AsyncSVGView<Content>: View where Content: View {
     public init(
         url: URL?,
         options: SVG.Options = .default,
+        fonts: SVGFonts? = nil,
         transaction: Transaction = Transaction(),
         @ViewBuilder content: @escaping (AsyncSVGPhase) -> Content
     ) {
         self.init(
             request: url.map { URLRequest(url: $0) },
             options: options,
+            fonts: fonts,
             transaction: transaction,
             content: content
         )
@@ -167,11 +176,13 @@ public struct AsyncSVGView<Content>: View where Content: View {
     public init(
         request: URLRequest?,
         options: SVG.Options = .default,
+        fonts: SVGFonts? = nil,
         transaction: Transaction = Transaction(),
         @ViewBuilder content: @escaping (AsyncSVGPhase) -> Content
     ) {
         self.request = request
         self.options = options
+        self.fonts = fonts
         self.transaction = transaction
         self.content = { phase, _ in content(phase) }
     }
@@ -189,6 +200,7 @@ public struct AsyncSVGView<Content>: View where Content: View {
         RequestID(
             request: request,
             options: options.rawValue,
+            fonts: SVGFonts.Identity(SVGFonts.resolve(fonts)),
             session: ObjectIdentifier(session)
         )
     }
@@ -210,6 +222,7 @@ public struct AsyncSVGView<Content>: View where Content: View {
             let svg = try await AsyncSVGLoader.load(
                 from: request,
                 options: options,
+                fonts: requestID.fonts.fonts,
                 session: session
             )
             try Task.checkCancellation()
@@ -231,6 +244,7 @@ public struct AsyncSVGView<Content>: View where Content: View {
     private struct RequestID: Hashable {
         var request: URLRequest?
         var options: Int
+        var fonts: SVGFonts.Identity
         var session: ObjectIdentifier
     }
 
@@ -253,13 +267,14 @@ enum AsyncSVGLoader {
     static func load(
         from request: URLRequest,
         options: SVG.Options,
+        fonts: SVGFonts? = nil,
         session: URLSession = .shared
     ) async throws -> SVG {
         try Task.checkCancellation()
         let (data, response) = try await session.data(for: request)
         try validate(response)
         try Task.checkCancellation()
-        return try SVG(parsing: data, options: options)
+        return try SVG(parsing: data, options: options, fonts: fonts)
     }
 
     static func validate(_ response: URLResponse) throws {

@@ -6,18 +6,16 @@ built as SwiftDraw's `SwiftDrawWOFF` target. It is not in SwiftDraw's products, 
 The target enables the experimental `Lifetimes` feature in `Package.swift`, as swift-woff2's does, because its font
 reader (`SFNTReader`) is a non-escapable `Span`.
 
-`WOFFDecoder.swift` is SwiftDraw's own file, not from swift-woff2: it is how SwiftDraw decodes WOFF and WOFF2 fonts.
-
 ## Files
 
 | swift-woff2 | SwiftDraw |
 | --- | --- |
 | `Sources/WOFF/*.swift` | `WOFF/Sources/*.swift` |
 | `Sources/FontFace/*.swift` | `WOFF/Sources/FontFace/*.swift` |
+| `Sources/FontCache.swift` | `WOFF/Sources/FontCache.swift` |
 
 Left out:
 
-- `Sources/FontCache.swift`, the font cache shared with SwiftUI, UIKit and AppKit
 - `Sources/Font+Loading.swift`, `Sources/UIFont+Loading.swift` and `Sources/NSFont+Loading.swift`
 - `Sources/CZlib` and `Sources/CBrotli`, the Linux system-library targets for zlib and Brotli. SwiftDraw adds no
   system dependency: WOFF and WOFF2 decoding is only for platforms with Compression.
@@ -31,7 +29,7 @@ Left out:
    sed -i '' -E 's/^([[:space:]]*)public /\1package /' WOFF/Sources/*.swift WOFF/Sources/FontFace/*.swift
    ```
 
-   (`WOFFDecoder.swift` has no `public` declarations, so the rewrite leaves it as it is.)
+   `FontCache.swift` has no `public` declarations upstream; change 5 makes it `package`.
 
 2. `Data+Zlib.swift` and `Data+Brotli.swift`: each `os(Linux)` condition also requires the system library, so that
    without the `CZlib` and `CBrotli` targets those paths compile out and decompression throws, as on other platforms
@@ -41,9 +39,9 @@ Left out:
    - `#if os(Linux) && !canImport(Compression)` → `#if os(Linux) && canImport(CZlib) && !canImport(Compression)`
      (`canImport(CBrotli)` in `Data+Brotli.swift`)
 
-   On Apple platforms nothing changes. Elsewhere `WOFF` and `WOFF2` still compile, and a WOFF font whose tables are
-   all stored uncompressed would decode, but SwiftDraw only decodes through `WOFFDecoder`, which is
-   `#if canImport(Compression)`.
+   On Apple platforms nothing changes. Elsewhere `WOFF` and `WOFF2` still compile and `FontCache` decodes through
+   them, so a WOFF font whose tables are all stored uncompressed decodes, while any other WOFF or WOFF2 font throws
+   and is skipped.
 
 3. `FontFace/FontFace.swift`, the initializers that went through `FontCache.shared`:
    - `init(data:)` calls `try self.init(sfnt: Self.decodeSFNT(data))`, uncached.
@@ -60,6 +58,26 @@ Left out:
 
    SwiftDraw only outlines glyphs where CoreText can't, and Swift's metadata keeps unused code in Apple binaries even
    with `-dead_strip`. The rest of `FontFace` (metrics, names, `cmap`, advances, `layout`) is compiled everywhere.
+
+5. `FontCache.swift`, which SwiftDraw uses for its load and decode stage only:
+   - `FontCache`, `Key`, `shared`, `budget`, `init(budget:)`, `face(for:)`, `contains(_:)` and `Key.resource(_:in:)`
+     are `package`, with `package import Foundation`, since SwiftDraw calls them.
+   - `NSLock` with `@unchecked Sendable` is a `Mutex` holding the entries, size and clock in a `State` struct, and
+     `FontCache` is plain `Sendable`, as SwiftDraw's AGENTS.md requires. It is SwiftDraw's `Mutex`
+     (`DOM/Sources/Mutex.swift`, so `SwiftDrawWOFF` depends on `SwiftDrawDOM` and the file imports it), which
+     backports `Synchronization.Mutex` on Darwin; on Linux the file imports `Synchronization`.
+     swift-woff2 can adopt `Mutex` once it requires Swift 6.5, where `Synchronization.Mutex` back-deploys, and this
+     edit then goes away on re-sync.
+   - Stage 2, registering fonts with CoreText (`registeredPostScriptName(for:)`, `register(_:)`, `isAvailable(_:)`,
+     `registration(_:)`, `isRegistered(_:)`, `Registration` and the registration lock), is removed: SwiftDraw never
+     registers fonts for the process. In its place, `graphicsFont(for:)` makes a `CGFont` from the decoded bytes the
+     first time one is asked for and keeps it on the entry, `#if canImport(CoreGraphics)`. This could also go
+     upstream, alongside registration.
+   - `sfnt(for:)` returns the decoded TrueType or OpenType bytes of a font.
+   - The type's doc comment describes the two stages SwiftDraw has.
+
+   `FontFace`'s own initializers stay uncached (change 3): SwiftDraw goes through `FontCache.shared` where it wants
+   the cache.
 
 Every other line is as upstream has it. SwiftDraw's `.swift-format` is the same as swift-woff2's, and `swift format`
 changes nothing in the copied files.
@@ -86,9 +104,9 @@ swift-woff2's `Tests/FontFace/*.swift` are copied to `SwiftDraw/Tests/WOFF/FontF
 
 ## Re-syncing
 
-1. Delete the copied files (everything in `WOFF/Sources` but `WOFFDecoder.swift`), and copy the files above from the
+1. Delete the copied files (everything in `WOFF/Sources`), and copy the files above from the
    new swift-woff2 commit.
-2. Apply the `public` → `package` rewrite (change 1) and re-apply changes 2 to 4.
+2. Apply the `public` → `package` rewrite (change 1) and re-apply changes 2 to 5.
 3. Copy `Tests/FontFace/*.swift` to `SwiftDraw/Tests/WOFF/FontFace` and re-apply the test changes.
 4. Check that the only differences from upstream are these changes, then update the commit at the top of this file.
 5. `swift test` on macOS and `./container-run-tests.sh` on Linux, and `swiftdraw-diff compare` for the WOFF samples.

@@ -41,19 +41,21 @@ public extension CGTextRenderer {
         in bundle: Bundle = Bundle.main,
         size: Size? = nil,
         options: SVG.Options,
+        fonts: SVGFonts? = nil,
         api: CGTextRenderer.API,
         precision: Int
     ) throws -> String {
         guard let url = bundle.url(forResource: name, withExtension: nil) else {
             throw Error("File not found.")
         }
-        return try render(fileURL: url, size: size, options: options, api: api, precision: precision)
+        return try render(fileURL: url, size: size, options: options, fonts: fonts, api: api, precision: precision)
     }
 
     static func render(
         fileURL: URL,
         size: Size? = nil,
         options: SVG.Options,
+        fonts: SVGFonts? = nil,
         api: CGTextRenderer.API,
         precision: Int
     ) throws -> String {
@@ -72,11 +74,18 @@ public extension CGTextRenderer {
             svg: svg,
             size: size,
             options: options,
+            fonts: fonts,
             precision: precision
         )
     }
 
-    static func render(data: Data, options: SVG.Options, api: CGTextRenderer.API, precision: Int) throws -> String {
+    static func render(
+        data: Data,
+        options: SVG.Options,
+        fonts: SVGFonts? = nil,
+        api: CGTextRenderer.API,
+        precision: Int
+    ) throws -> String {
         let svg = try DOM.SVG.parse(data: data)
         let size = makeSize(svg: svg, size: nil)
         return cgCodeText(
@@ -85,6 +94,7 @@ public extension CGTextRenderer {
             svg: svg,
             size: size,
             options: options,
+            fonts: fonts,
             precision: precision
         )
     }
@@ -109,9 +119,10 @@ public extension CGTextRenderer {
         svg: DOM.SVG,
         size: LayerTree.Size,
         options: SVG.Options,
+        fonts: SVGFonts?,
         precision: Int
     ) -> String {
-        let layer = LayerTree.Builder(svg: svg).makeLayer()
+        let layer = LayerTree.Builder(svg: svg, fonts: SVGFonts.resolve(fonts)).makeLayer()
         let commandSize = LayerTree.Size(svg.width, svg.height)
 
         let formatter = CoordinateFormatter(

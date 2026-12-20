@@ -43,6 +43,7 @@ public struct SFSymbolRenderer {
     private let isLegacyInsets: Bool
     private let ultralightStrokeScale: StrokeWidthScale?
     private let blackStrokeScale: StrokeWidthScale?
+    private let fonts: SVGFonts?
 
     public enum SizeCategory {
         case small
@@ -59,7 +60,8 @@ public struct SFSymbolRenderer {
         precision: Int,
         isLegacyInsets: Bool,
         ultralightStrokeScale: StrokeWidthScale? = nil,
-        blackStrokeScale: StrokeWidthScale? = nil
+        blackStrokeScale: StrokeWidthScale? = nil,
+        fonts: SVGFonts? = nil
     ) {
         self.size = size
         self.options = options
@@ -73,6 +75,7 @@ public struct SFSymbolRenderer {
         self.isLegacyInsets = isLegacyInsets
         self.ultralightStrokeScale = ultralightStrokeScale
         self.blackStrokeScale = blackStrokeScale
+        self.fonts = SVGFonts.resolve(fonts)
     }
 
     public func render(regular: URL, ultralight: URL?, black: URL?) throws -> String {
@@ -114,7 +117,7 @@ public struct SFSymbolRenderer {
     }
 
     func render(default image: DOM.SVG, ultralight: DOM.SVG?, black: DOM.SVG?) throws -> String {
-        let variants = Self.getVariantPaths(regular: image, ultralight: ultralight, black: black)
+        let variants = Self.getVariantPaths(regular: image, ultralight: ultralight, black: black, fonts: fonts)
         guard let pathsRegular = variants.regular else {
             throw Error("No valid content found.")
         }
@@ -314,15 +317,16 @@ extension SFSymbolRenderer {
     static func getVariantPaths(
         regular: DOM.SVG,
         ultralight: DOM.SVG?,
-        black: DOM.SVG?
+        black: DOM.SVG?,
+        fonts: SVGFonts? = nil
     ) -> (regular: [SymbolPath]?, ultralight: [SymbolPath]?, black: [SymbolPath]?) {
         let sources = [regular, ultralight, black]
         guard sources.compactMap({ $0 }).count > 1 else {
-            return (getPaths(for: regular), nil, nil)
+            return (getPaths(for: regular, fonts: fonts), nil, nil)
         }
 
         // the shapes of each variant, in each mode
-        let variants = sources.compactMap { $0 }.map(makeVariantShapes)
+        let variants = sources.compactMap { $0 }.map { makeVariantShapes(for: $0, fonts: fonts) }
         let shapeCount = variants[0].count
         let isMatched = variants.allSatisfy { $0.count == shapeCount }
 
@@ -361,9 +365,9 @@ extension SFSymbolRenderer {
         LogSink.warning("stroke of a filled shape can't be interpolated between weights, drawn unstroked.")
     }
 
-    private static func makeVariantShapes(for svg: DOM.SVG) -> [[StrokeMode: [SymbolPath]]] {
+    private static func makeVariantShapes(for svg: DOM.SVG, fonts: SVGFonts?) -> [[StrokeMode: [SymbolPath]]] {
         let modes = StrokeMode.allCases.map { mode in
-            (mode, Dictionary(grouping: getPaths(for: svg, strokeMode: mode) ?? [], by: \.source))
+            (mode, Dictionary(grouping: getPaths(for: svg, strokeMode: mode, fonts: fonts) ?? [], by: \.source))
         }
         // clipping can leave a shape with paths in one mode and none in another
         let sources = Set(modes.flatMap { $0.1.keys }).sorted { $0.lexicographicallyPrecedes($1) }
@@ -391,8 +395,8 @@ extension SFSymbolRenderer {
         }
     }
 
-    static func getPaths(for svg: DOM.SVG, strokeMode: StrokeMode = .merged) -> [SymbolPath]? {
-        let layer = LayerTree.Builder(svg: svg).makeLayer()
+    static func getPaths(for svg: DOM.SVG, strokeMode: StrokeMode = .merged, fonts: SVGFonts? = nil) -> [SymbolPath]? {
+        let layer = LayerTree.Builder(svg: svg, fonts: fonts).makeLayer()
         let paths = getSymbolPaths(for: layer, strokeMode: strokeMode)
         return paths.isEmpty ? nil : paths
     }

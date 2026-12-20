@@ -76,6 +76,11 @@ struct GalleryView: View {
                 .resizable()
                 .scaledToFit()
 
+                SVGView("font-mapping.svg", bundle: .samples, fonts: .samples)
+                    .resizable()
+                    .scaledToFit()
+                    .padding([.leading, .trailing], 10)
+
                 ForEach(images, id: \.self) { image in
                     SVGView(image, bundle: .samples)
                         .resizable()
@@ -93,6 +98,15 @@ struct GalleryView: View {
             )
         }
     }
+}
+
+extension SVGFonts {
+    /// Fonts from Samples.bundle for the families font-mapping.svg asks for
+    static let samples = SVGFonts([
+        .sansSerif: [.resource("fonts/Silkscreen-Regular.ttf", in: .samples)],
+        .cursive: [.resource("fonts/PlaywriteUSTradGuides-Regular.woff2", in: .samples)],
+        .name("Brand"): [.family(.cursive)],
+    ])
 }
 
 extension Bundle {

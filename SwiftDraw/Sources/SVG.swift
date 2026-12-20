@@ -46,14 +46,20 @@ public struct SVG: Hashable, Sendable {
     // see: Renderer.swift
     var commands: [RendererCommand<CGTypes>]
 
-    public init?(fileURL url: URL, options: SVG.Options = .default) {
-        if let svg = SVGGCache.shared.svg(fileURL: url) {
+    /// Loads an SVG file, using the copy in `SVGGCache.shared` when the file was loaded before with the
+    /// same options and fonts.
+    ///
+    /// - Parameter fonts: The fonts to use for the families the SVG asks for; `SVGFonts.default` when nil.
+    ///   Fonts are chosen while the SVG is parsed, so the SVG keeps them wherever it is drawn.
+    public init?(fileURL url: URL, options: SVG.Options = .default, fonts: SVGFonts? = nil) {
+        let fonts = SVGFonts.resolve(fonts)
+        if let svg = SVGGCache.shared.svg(fileURL: url, options: options, fonts: fonts) {
             self = svg
         } else {
             do {
                 let svg = try DOM.SVG.parse(fileURL: url)
-                self.init(dom: svg, options: options)
-                SVGGCache.shared.setSVG(self, for: url)
+                self.init(dom: svg, options: options, fonts: fonts)
+                SVGGCache.shared.setSVG(self, for: url, options: options, fonts: fonts)
             } catch {
                 XMLParser.logParsingError(for: error, filename: url.lastPathComponent, parsing: nil)
                 return nil
@@ -61,31 +67,36 @@ public struct SVG: Hashable, Sendable {
         }
     }
 
-    init?(fileURL url: URL, options: SVG.Options, defaultViewport: CGSize?) {
+    init?(fileURL url: URL, options: SVG.Options, defaultViewport: CGSize?, fonts: SVGFonts? = nil) {
         let viewport = defaultViewport.map {
             XMLParser.Viewport(width: DOM.Coordinate($0.width), height: DOM.Coordinate($0.height))
         }
         do {
             let svg = try DOM.SVG.parse(fileURL: url, defaultViewport: viewport)
-            self.init(dom: svg, options: options)
+            self.init(dom: svg, options: options, fonts: fonts)
         } catch {
             XMLParser.logParsingError(for: error, filename: url.lastPathComponent, parsing: nil)
             return nil
         }
     }
 
-    public init?(named name: String, in bundle: Bundle = Bundle.main, options: SVG.Options = .default) {
+    public init?(
+        named name: String,
+        in bundle: Bundle = Bundle.main,
+        options: SVG.Options = .default,
+        fonts: SVGFonts? = nil
+    ) {
         guard let url = bundle.url(forResource: name, withExtension: nil) else { return nil }
-        self.init(fileURL: url, options: options)
+        self.init(fileURL: url, options: options, fonts: fonts)
     }
 
-    public init?(xml: String, options: SVG.Options = .default) {
+    public init?(xml: String, options: SVG.Options = .default, fonts: SVGFonts? = nil) {
         guard let data = xml.data(using: .utf8) else { return nil }
-        self.init(data: data)
+        self.init(data: data, options: options, fonts: fonts)
     }
 
-    public init?(data: Data, options: SVG.Options = .default) {
-        guard let svg = try? SVG(parsing: data, options: options) else { return nil }
+    public init?(data: Data, options: SVG.Options = .default, fonts: SVGFonts? = nil) {
+        guard let svg = try? SVG(parsing: data, options: options, fonts: fonts) else { return nil }
         self = svg
     }
 
@@ -159,12 +170,12 @@ public extension SVG {
 
 extension SVG {
 
-    init(parsing data: Data, options: Options) throws {
+    init(parsing data: Data, options: Options, fonts: SVGFonts? = nil) throws {
         let svg = try DOM.SVG.parse(data: data)
-        self.init(dom: svg, options: options)
+        self.init(dom: svg, options: options, fonts: fonts)
     }
 
-    init(dom: DOM.SVG, options: Options) {
+    init(dom: DOM.SVG, options: Options, fonts: SVGFonts? = nil) {
         self.size = CGSize(width: CGFloat(dom.width), height: CGFloat(dom.height))
 
         //To create the draw commands;
@@ -172,7 +183,7 @@ extension SVG {
         // - DOM.SVG is converted into a LayerTree
         // - LayerTree is converted into RenderCommands
         // - RenderCommands are performed by Renderer (drawn to CGContext)
-        let layer = LayerTree.Builder(svg: dom).makeLayer()
+        let layer = LayerTree.Builder(svg: dom, fonts: SVGFonts.resolve(fonts)).makeLayer()
         let generator = LayerTree.CommandGenerator(
             provider: CGProvider(),
             size: LayerTree.Size(dom.width, dom.height),

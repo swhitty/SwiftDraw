@@ -48,6 +48,7 @@ public extension CommandLine {
                 fileURL: config.input,
                 size: config.size.renderSize,
                 options: config.options,
+                fonts: config.fonts,
                 api: api,
                 precision: config.precision ?? 2
             )
@@ -62,7 +63,8 @@ public extension CommandLine {
                 precision: config.precision ?? 3,
                 isLegacyInsets: config.isLegacyInsetsEnabled,
                 ultralightStrokeScale: config.ultralightStrokeScale,
-                blackStrokeScale: config.blackStrokeScale
+                blackStrokeScale: config.blackStrokeScale,
+                fonts: config.fonts
             )
             let svg = try renderer.render(
                 regular: config.input,
@@ -73,7 +75,14 @@ public extension CommandLine {
         case .jpeg, .pdf, .png:
             #if canImport(CoreGraphics)
             let options = makeSVGOptions(for: config)
-            guard let image = SVG(fileURL: config.input, options: options, defaultViewport: config.size.cgValue) else {
+            guard
+                let image = SVG(
+                    fileURL: config.input,
+                    options: options,
+                    defaultViewport: config.size.cgValue,
+                    fonts: config.fonts
+                )
+            else {
                 throw Error.invalid
             }
             return try processImage(image, with: config)

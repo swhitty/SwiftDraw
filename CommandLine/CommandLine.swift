@@ -88,6 +88,8 @@ extension SwiftDraw.CommandLine {
              --precision   maximum number of decimal places
              --output      optional path of output file
              --quiet       suppress warnings and progress, reporting failures only
+             --font        map a font family to another family or a font file, repeatable: <family>=<name-or-path>
+                           e.g. --font sans-serif=Inter --font Helvetica=./Inter.woff2
 
              --hide-unsupported-filters   hide elements with unsupported filters.
              --disable-filters            draw elements with filters without applying them.

@@ -42,7 +42,7 @@ import Synchronization
 /// shaping, kerning, ligatures or synthesized bold and oblique.
 ///
 /// Glyphs come from faces (`GlyphFace`), which font sources (`FontSource`) give for the fonts of the
-/// text, asked in order: `@font-face` TrueType data, then the system's fonts. Layout uses only each
+/// text, asked in order: `@font-face` and `SVGFonts` TrueType data, then the system's fonts. Layout uses only each
 /// glyph's advance; its outline is read when the text is drawn, so another source of the same glyphs
 /// changes their shapes and nothing else.
 enum TrueTypeText {
@@ -280,7 +280,7 @@ extension TrueTypeText {
 
 // MARK: - @font-face
 
-/// TrueType fonts embedded in the document with `@font-face`
+/// TrueType fonts embedded in the document with `@font-face`, or mapped by `SVGFonts`
 struct EmbeddedFonts: FontSource {
     /// fonts read from their data, or nil when it could not be read
     private var fonts = [Data: FontFace?]()
@@ -302,7 +302,8 @@ struct EmbeddedFonts: FontSource {
 
     private mutating func face(for data: Data) -> TrueTypeFace? {
         if fonts[data] == nil {
-            let font = try? FontFace(data: data)
+            // parsed once for every render, by the cache that loaded mapped fonts
+            let font = try? FontCache.shared.face(for: .data(data))
             if font?.outlineFormat == .cff {
                 LogSink.warning("text outlines from CFF fonts are not supported.")
             }

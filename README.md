@@ -134,6 +134,21 @@ import SwiftDraw
 let image = NSImage(svgNamed: "sample.svg")
 ```
 
+### Fonts
+
+Fonts embedded in an SVG with `@font-face` are decoded and rendered. Fonts referenced by name (`font-family="Futura"`) or generic family (`monospace`) use installed fonts, and `SVGFonts` can map them to other fonts without registering anything with the system. Each family maps to targets tried in order: another family, or font files and data.
+
+```swift
+SVGFonts.default = SVGFonts([
+    .monospace: [.family(.name("Monaco"))],
+    .name("Futura"): [.family(.name("SF Mono"))],
+    .serif: [.resource("Custom.otf")],
+    .sansSerif: [.faces([.file(interRegularURL), .file(interBoldURL)])]
+])
+```
+
+Embedded fonts win over a mapping. Set `SVGFonts.default` once at launch, or pass `fonts:` to `SVG`, `SVGView` or `AsyncSVGView` for one SVG. On Linux, Windows and Android, WOFF and WOFF2 fonts are skipped.
+
 ### Diagnostics
 
 Unsupported content and parsing errors are reported while an SVG is parsed and rendered. These messages are written to the standard streams by default; `Log.handler` routes them somewhere else instead:
@@ -177,6 +192,8 @@ Options:
  --precision   maximum number of decimal places
  --output      optional path of output file
  --quiet       suppress warnings and progress, reporting failures only
+ --font        map a font family to another family or a font file, repeatable: <family>=<name-or-path>
+               e.g. --font sans-serif=Inter --font Helvetica=./Inter.woff2
 
  --hide-unsupported-filters   hide elements with unsupported filters.
  --disable-filters            draw elements with filters without applying them.
