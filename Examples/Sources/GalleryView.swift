@@ -105,7 +105,7 @@ extension SVGFonts {
     static let samples = SVGFonts([
         .sansSerif: [.resource("fonts/Silkscreen-Regular.ttf", in: .samples)],
         .cursive: [.resource("fonts/PlaywriteUSTradGuides-Regular.woff2", in: .samples)],
-        "Brand": [.family(.cursive)],
+        .name("Brand"): [.family(.cursive)],
     ])
 }
 

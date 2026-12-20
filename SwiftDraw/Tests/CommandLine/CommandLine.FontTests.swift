@@ -61,7 +61,7 @@ struct CommandLineFontTests {
     @Test
     func nameMapsKeyword() throws {
         let fonts = try #require(try fonts("--font", "sans-serif=Inter"))
-        #expect(fonts.mappings == [.sansSerif: [.family("Inter")]])
+        #expect(fonts.mappings == [.sansSerif: [.family(.name("Inter"))]])
     }
 
     @Test
@@ -104,10 +104,10 @@ struct CommandLineFontTests {
             fonts.mappings == [
                 .sansSerif: [
                     .faces([.file(file("Roboto-Regular.ttf")), .file(file("Silkscreen-Regular.ttf"))]),
-                    .family("Inter"),
+                    .family(.name("Inter")),
                     .file(file("SourceCodePro-Regular.otf")),
                 ],
-                .monospace: [.family("Menlo")],
+                .monospace: [.family(.name("Menlo"))],
             ]
         )
     }

@@ -96,16 +96,15 @@ struct SVGFontsTests {
     }
 
     @Test
-    func familyIsStringLiteral() {
-        let family: SVGFonts.Family = "sans-serif"
-        #expect(family == .sansSerif)
-        #expect(family != .name("sans-serif"))
+    func familyDescriptionIsTheCSSName() {
+        let family = SVGFonts.Family.sansSerif
         #expect(family.description == "sans-serif")
+        #expect(SVGFonts.Family.name("Inter").description == "Inter")
     }
 
     @Test
     func keywordMappingUsesTargetsInOrder() throws {
-        let mapped = SVGFonts([.sansSerif: [.file(silkscreenURL), .family("Helvetica")]])
+        let mapped = SVGFonts([.sansSerif: [.file(silkscreenURL), .family(.name("Helvetica"))]])
         let body = #"<text font-family="sans-serif">a</text><text font-family="serif">b</text>"#
 
         #expect(
@@ -118,13 +117,13 @@ struct SVGFontsTests {
 
     @Test
     func keywordMappingToFamily() throws {
-        let mapped = SVGFonts([.monospace: [.family("Menlo")]])
+        let mapped = SVGFonts([.monospace: [.family(.name("Menlo"))]])
         #expect(try fonts(#"<text font-family="monospace">a</text>"#, fonts: mapped) == [[.name("Menlo")]])
     }
 
     @Test
     func nameMappingReplacesFamily() throws {
-        let mapped = SVGFonts(["Arial": [.data(roboto)]])
+        let mapped = SVGFonts([.name("Arial"): [.data(roboto)]])
         let body = #"<text font-family="Arial, serif">a</text><text font-family="Verdana">b</text>"#
 
         #expect(
@@ -148,7 +147,9 @@ struct SVGFontsTests {
     func targetThatDoesNotLoadIsSkipped() throws {
         let missing = URL(fileURLWithPath: "/no/such/font-\(UUID().uuidString).ttf")
         let mapped = SVGFonts([
-            "Brand": [.file(missing), .resource("No-Such-Font.ttf", in: .test), .data(Data("bad".utf8)), .data(roboto)]
+            .name("Brand"): [
+                .file(missing), .resource("No-Such-Font.ttf", in: .test), .data(Data("bad".utf8)), .data(roboto),
+            ]
         ])
         #expect(try fonts(#"<text font-family="Brand">a</text>"#, fonts: mapped) == [[.truetype(roboto)]])
     }
@@ -156,20 +157,22 @@ struct SVGFontsTests {
     @Test
     func familyIsKeptWhenNoTargetLoads() throws {
         let missing = URL(fileURLWithPath: "/no/such/font-\(UUID().uuidString).ttf")
-        let mapped = SVGFonts(["Brand": [.file(missing)], .serif: [.file(missing)]])
+        let mapped = SVGFonts([.name("Brand"): [.file(missing)], .serif: [.file(missing)]])
         let body = #"<text font-family="Brand">a</text><text font-family="serif">b</text>"#
         #expect(try fonts(body, fonts: mapped) == [[.name("Brand")], [.name("Times")]])
     }
 
     @Test
     func resourceTargetIsReadFromBundle() throws {
-        let mapped = SVGFonts(["Brand": [.resource("Silkscreen-Regular.ttf", in: .test)]])
+        let mapped = SVGFonts([.name("Brand"): [.resource("Silkscreen-Regular.ttf", in: .test)]])
         #expect(try fonts(#"<text font-family="Brand">a</text>"#, fonts: mapped) == [[.truetype(silkscreen)]])
     }
 
     @Test
     func familyTargetUsesItsOwnMapping() throws {
-        let mapped = SVGFonts([.serif: [.family("A")], "A": [.family("B")], .cursive: [.family(.sansSerif)]])
+        let mapped = SVGFonts([
+            .serif: [.family(.name("A"))], .name("A"): [.family(.name("B"))], .cursive: [.family(.sansSerif)],
+        ])
         let body = #"<text font-family="serif">a</text><text font-family="cursive">b</text>"#
         #expect(try fonts(body, fonts: mapped) == [[.name("B")], [.name("Helvetica")]])
     }
@@ -177,8 +180,8 @@ struct SVGFontsTests {
     @Test
     func familyTargetsDoNotLoop() throws {
         let mapped = SVGFonts([
-            "A": [.family("B")],
-            "B": [.family("A"), .data(roboto)],
+            .name("A"): [.family(.name("B"))],
+            .name("B"): [.family(.name("A")), .data(roboto)],
             .serif: [.family(.serif)],
         ])
         let body = #"<text font-family="A">a</text><text font-family="serif">b</text>"#
@@ -187,7 +190,7 @@ struct SVGFontsTests {
 
     @Test
     func familyTargetUsesDocumentFontFace() throws {
-        let mapped = SVGFonts([.serif: [.family("Brand")]])
+        let mapped = SVGFonts([.serif: [.family(.name("Brand"))]])
         let styles = """
             @font-face { font-family: 'Brand'; src: url(data:font/truetype;base64,\(silkscreen.base64EncodedString())); }
             """
@@ -202,7 +205,7 @@ struct SVGFontsTests {
 
     @Test
     func documentFontFaceWins() throws {
-        let mapped = SVGFonts(["Brand": [.data(roboto)]])
+        let mapped = SVGFonts([.name("Brand"): [.data(roboto)]])
         let styles = """
             @font-face { font-family: 'Brand'; src: url(data:font/truetype;base64,\(silkscreen.base64EncodedString())); }
             """
@@ -215,7 +218,7 @@ struct SVGFontsTests {
 
     @Test
     func documentFontFaceThatDoesNotLoadFallsBackToMapping() throws {
-        let mapped = SVGFonts(["Brand": [.data(roboto)]])
+        let mapped = SVGFonts([.name("Brand"): [.data(roboto)]])
         let styles = "@font-face { font-family: 'Brand'; src: url(data:font/unknown;base64,AAAA); }"
         #expect(
             try fonts(#"<text font-family="Brand">a</text>"#, styles: styles, fonts: mapped) == [
@@ -229,7 +232,7 @@ struct SVGFontsTests {
         ("Roboto", "roboto"), ("RobotoRegular", "roboto"), ("robotoregular", "roboto"),
     ])
     func localFindsMappedFaceByFullOrPostScriptName(name: String, expected: String) throws {
-        let mapped = SVGFonts(["One": [.data(silkscreen)], .serif: [.faces([.file(robotoURL)])]])
+        let mapped = SVGFonts([.name("One"): [.data(silkscreen)], .serif: [.faces([.file(robotoURL)])]])
         let styles = "@font-face { font-family: 'F'; src: local('\(name)'); }"
         let data = expected == "roboto" ? roboto : silkscreen
         #expect(try fonts(#"<text font-family="F">a</text>"#, styles: styles, fonts: mapped) == [[.truetype(data)]])
@@ -237,7 +240,7 @@ struct SVGFontsTests {
 
     @Test
     func localFallsBackToNextSourceWhenNoMappedFaceMatches() throws {
-        let mapped = SVGFonts(["One": [.data(roboto)]])
+        let mapped = SVGFonts([.name("One"): [.data(roboto)]])
         let styles = """
             @font-face { font-family: 'F'; src: local('No Such Font'), \
             url(data:font/truetype;base64,\(silkscreen.base64EncodedString())); }
@@ -300,7 +303,7 @@ struct SVGFontsTests {
 
     @Test
     func missingWeightAndStyleAreSynthesized() throws {
-        let mapped = SVGFonts(["Brand": [.file(robotoURL)]])
+        let mapped = SVGFonts([.name("Brand"): [.file(robotoURL)]])
         let body = #"<text font-family="Brand" font-weight="bold" font-style="italic">a</text>"#
         #expect(try fonts(body, fonts: mapped) == [[.synthesized(.truetype(roboto), [.bold, .oblique])]])
     }
@@ -309,7 +312,7 @@ struct SVGFontsTests {
     @Test
     func woff2FaceIsDecoded() throws {
         let woff2 = try Data(contentsOf: Bundle.test.url(forResource: "Roboto-Regular.woff2"))
-        let mapped = SVGFonts(["Brand": [.data(woff2)]])
+        let mapped = SVGFonts([.name("Brand"): [.data(woff2)]])
         let result = try fonts(#"<text font-family="Brand">a</text>"#, fonts: mapped)
 
         guard case .truetype(let data)? = result.first?.first else {
@@ -322,7 +325,7 @@ struct SVGFontsTests {
     @Test
     func woff2FaceIsSkippedWithoutCompression() throws {
         let woff2 = try Data(contentsOf: Bundle.test.url(forResource: "Roboto-Regular.woff2"))
-        let mapped = SVGFonts(["Brand": [.data(woff2), .data(roboto)]])
+        let mapped = SVGFonts([.name("Brand"): [.data(woff2), .data(roboto)]])
         #expect(try fonts(#"<text font-family="Brand">a</text>"#, fonts: mapped) == [[.truetype(roboto)]])
     }
     #endif
@@ -341,7 +344,9 @@ struct SVGFontsTests {
 
         // another configuration of the same file loads it from the cache, not the file
         try FileManager.default.removeItem(at: url)
-        #expect(try fonts(body, fonts: SVGFonts(["Other": [], .sansSerif: [.file(url)]])) == [[.truetype(roboto)]])
+        #expect(
+            try fonts(body, fonts: SVGFonts([.name("Other"): [], .sansSerif: [.file(url)]])) == [[.truetype(roboto)]]
+        )
     }
 
     @Test
@@ -356,14 +361,14 @@ struct SVGFontsTests {
         _ = try fonts(#"<text font-family="Doc">a</text>"#, styles: styles, fonts: nil)
         #expect(FontCache.shared.contains(.data(unique)))
 
-        let mapped = SVGFonts(["Brand": [.data(unique)]])
+        let mapped = SVGFonts([.name("Brand"): [.data(unique)]])
         #expect(try fonts(#"<text font-family="Brand">a</text>"#, fonts: mapped) == [[.truetype(unique)]])
     }
 
     @Test
     func configurationsAreComparedByIdentity() {
-        let a = SVGFonts(["Brand": [.data(roboto)]])
-        let b = SVGFonts(["Brand": [.data(roboto)]])
+        let a = SVGFonts([.name("Brand"): [.data(roboto)]])
+        let b = SVGFonts([.name("Brand"): [.data(roboto)]])
 
         #expect(SVGFonts.Identity(a) == SVGFonts.Identity(a))
         #expect(SVGFonts.Identity(a) != SVGFonts.Identity(b))
@@ -376,7 +381,7 @@ struct SVGFontsTests {
         #expect(SVGFonts.Target.file(robotoURL) == .faces([.file(robotoURL)]))
         #expect(SVGFonts.Target.resource("Roboto-Regular.ttf", in: .test) == .file(robotoURL))
         #expect(SVGFonts.Target.data(roboto) != .data(silkscreen))
-        #expect(SVGFonts.Target.family("A") != .family("B"))
+        #expect(SVGFonts.Target.family(.name("A")) != .family(.name("B")))
     }
 }
 
@@ -402,8 +407,8 @@ struct SVGFontsCacheTests {
     @Test
     func cacheKeepsConfigurationsApart() throws {
         let roboto = try Data(contentsOf: Bundle.test.url(forResource: "Roboto-Regular.ttf"))
-        let a = SVGFonts(["Brand": [.data(roboto)]])
-        let b = SVGFonts(["Brand": [.data(roboto)]])
+        let a = SVGFonts([.name("Brand"): [.data(roboto)]])
+        let b = SVGFonts([.name("Brand"): [.data(roboto)]])
         let cache = SVGGCache(totalCostLimit: 10 * 1024 * 1024)
         let url = URL(fileURLWithPath: "/test/fonts.svg")
         let svg = try #require(SVG(xml: #"<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>"#))
@@ -431,8 +436,8 @@ struct SVGFontsCacheTests {
         ).write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
 
-        let a = SVGFonts(["Brand": [.data(roboto)]])
-        let b = SVGFonts(["Brand": [.data(silkscreen)]])
+        let a = SVGFonts([.name("Brand"): [.data(roboto)]])
+        let b = SVGFonts([.name("Brand"): [.data(silkscreen)]])
 
         let svgA = try #require(SVG(fileURL: url, fonts: a))
         let svgB = try #require(SVG(fileURL: url, fonts: b))

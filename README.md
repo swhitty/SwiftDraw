@@ -140,8 +140,8 @@ let image = NSImage(svgNamed: "sample.svg")
 
 ```swift
 SVGFonts.default = SVGFonts([
-    .monospace: [.family("Monaco")],
-    "Futura": [.family("SF Mono")],
+    .monospace: [.family(.name("Monaco"))],
+    .name("Futura"): [.family(.name("SF Mono"))],
     .serif: [.resource("Custom.otf")],
     .sansSerif: [.faces([.file(interRegularURL), .file(interBoldURL)])]
 ])

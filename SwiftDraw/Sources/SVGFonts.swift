@@ -48,9 +48,9 @@ import Synchronization
 /// SVGFonts.default = SVGFonts([
 ///     .sansSerif: [
 ///         .faces([.resource("Inter-Regular.woff2"), .resource("Inter-Bold.woff2")]),
-///         .family("Helvetica"),
+///         .family(.name("Helvetica")),
 ///     ],
-///     "Times": [.file(URL(fileURLWithPath: "/fonts/SourceSerif.ttf"))],
+///     .name("Times"): [.file(URL(fileURLWithPath: "/fonts/SourceSerif.ttf"))],
 /// ])
 /// ```
 ///
@@ -79,7 +79,7 @@ public final class SVGFonts: Sendable {
     private static let defaultFonts = Mutex<SVGFonts?>(nil)
 
     /// A family an SVG asks for: a CSS generic family or a family name.
-    public enum Family: Hashable, Sendable, ExpressibleByStringLiteral, CustomStringConvertible {
+    public enum Family: Hashable, Sendable, CustomStringConvertible {
         case serif
         case sansSerif
         case monospace
@@ -96,10 +96,6 @@ public final class SVGFonts: Sendable {
             } else {
                 self = .name(string)
             }
-        }
-
-        public init(stringLiteral value: String) {
-            self.init(value)
         }
 
         init(_ family: DOM.FontFamily) {
