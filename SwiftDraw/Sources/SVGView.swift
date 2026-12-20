@@ -34,8 +34,11 @@ public import SwiftUI
 
 public struct SVGView: View {
 
-    public init(_ name: String, bundle: Bundle = .main) {
-        self.svg = SVG(named: name, in: bundle)
+    /// Draws an SVG from a bundle.
+    ///
+    /// - Parameter fonts: Fonts the SVG can use that it doesn't embed.
+    public init(_ name: String, bundle: Bundle = .main, fonts: SVGFonts? = nil) {
+        self.svg = SVG(named: name, in: bundle, fonts: fonts)
     }
 
     public init(svg: SVG) {

@@ -134,6 +134,53 @@ import SwiftDraw
 let image = NSImage(svgNamed: "sample.svg")
 ```
 
+### Fonts
+
+An SVG's text uses the fonts it embeds with `@font-face`, then installed fonts. `SVGFonts` supplies fonts the SVG doesn't embed, and chooses the families used for the families it names, without registering anything with the system:
+
+```swift
+let fonts = SVGFonts(
+    faces: [
+        .init(family: "Inter", filename: "Inter-Regular.woff2"),
+        .init(family: "Inter", filename: "Inter-Bold.woff2", weight: 700),
+        .init(family: "Inter", data: interItalicData, style: .italic)
+    ],
+    families: [
+        .keyword(.sansSerif): ["Inter"],
+        .name("Helvetica"): ["Inter", "Helvetica"]
+    ]
+)
+```
+
+- Faces come from a file in a bundle (`filename:in:`, the main bundle by default), a file URL (`fileURL:`) or data already in memory (`data:`). Files are read the first time a face is used, and a face that can't be read is skipped.
+- Faces are TrueType or OpenType fonts, or WOFF and WOFF2 fonts on Apple platforms. They are matched by weight and style as `@font-face` rules are, with bold and italic synthesized when a face is missing.
+- The SVG's own `@font-face` rules win over supplied faces of the same family, and supplied faces win over installed fonts. `local("Name")` also finds a supplied face by its full name or PostScript name.
+- `families` maps a generic family (`serif`, `sans-serif`, `monospace`, `cursive`, `fantasy`) or a family name to the families to try, in order.
+
+Fonts are chosen while the SVG is parsed, so pass them where it is loaded. Create one `SVGFonts` and reuse it: files are read once, and `SVGGCache` keys loaded SVGs by the instance. Unlike fonts registered with the system, they are only seen by the SVGs given them.
+
+```swift
+SVGView("label.svg", fonts: fonts)
+
+let svg = SVG(named: "label.svg", fonts: fonts)
+```
+
+The same configuration is accepted by `AsyncSVGView`, `CGTextRenderer` and `SFSymbolRenderer`, where text becomes part of the symbol's outlines:
+
+```swift
+let renderer = SFSymbolRenderer(
+    size: .small,
+    options: .default,
+    insets: .init(),
+    insetsUltralight: .init(),
+    insetsBlack: .init(),
+    precision: 3,
+    isLegacyInsets: false,
+    fonts: fonts
+)
+let symbol = try renderer.render(regular: url, ultralight: nil, black: nil)
+```
+
 ### Diagnostics
 
 Unsupported content and parsing errors are reported while an SVG is parsed and rendered. These messages are written to the standard streams by default; `Log.handler` routes them somewhere else instead:
