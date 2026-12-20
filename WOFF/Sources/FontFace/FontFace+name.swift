@@ -49,20 +49,27 @@ extension FontFace {
             let length = reader.uint16(at: record + 8)
             let start = storage + reader.uint16(at: record + 10)
             guard [1, 4, 6, 16].contains(id), start + length <= table.upperBound else { continue }
-            let raw = reader.bytes[start..<(start + length)]
+            let raw = reader.bytes.extracting(start..<(start + length))
             let string: String
             let rank: Int
             switch platform {
             case 0, 3:
                 // UTF-16BE
-                let units = stride(from: raw.startIndex, to: raw.endIndex - 1, by: 2).map {
-                    UInt16(raw[$0]) << 8 | UInt16(raw[$0 + 1])
+                var units = [UInt16]()
+                units.reserveCapacity(raw.count / 2)
+                for index in stride(from: 0, to: raw.count - 1, by: 2) {
+                    units.append(UInt16(raw[index]) << 8 | UInt16(raw[index + 1]))
                 }
                 string = String(decoding: units, as: UTF16.self)
                 rank = platform == 0 || language == 0x409 ? 3 : 1
             case 1:
                 // Mac Roman: only its ASCII names are read
-                string = String(decoding: raw.map { $0 < 0x80 ? $0 : 0x3F }, as: UTF8.self)
+                var ascii = [UInt8]()
+                ascii.reserveCapacity(raw.count)
+                for index in raw.indices {
+                    ascii.append(raw[index] < 0x80 ? raw[index] : 0x3F)
+                }
+                string = String(decoding: ascii, as: UTF8.self)
                 rank = language == 0 ? 2 : 0
             default:
                 continue

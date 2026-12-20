@@ -1,8 +1,10 @@
 # Vendored swift-woff2
 
 `WOFF/Sources` is a copy of [swift-woff2](https://github.com/swhitty/swift-woff2) at commit
-[`9885954dc3b280c833af5ef9d262b836461728dd`](https://github.com/swhitty/swift-woff2/commit/9885954dc3b280c833af5ef9d262b836461728dd),
+[`ee70a80cf36118cadcec79d8be5f8cd80adf4631`](https://github.com/swhitty/swift-woff2/commit/ee70a80cf36118cadcec79d8be5f8cd80adf4631),
 built as SwiftDraw's `SwiftDrawWOFF` target. It is not in SwiftDraw's products, and nothing in it is `public`.
+The target enables the experimental `Lifetimes` feature in `Package.swift`, as swift-woff2's does, because its font
+reader (`SFNTReader`) is a non-escapable `Span`.
 
 `WOFFDecoder.swift` is SwiftDraw's own file, not from swift-woff2: it is how SwiftDraw decodes WOFF and WOFF2 fonts.
 

@@ -111,8 +111,8 @@ package struct FontFace: Sendable {
             self.numberOfHMetrics = numberOfHMetrics
         }
 
-        func withReader<Result>(_ body: (SFNTReader) -> Result) -> Result {
-            bytes.withUnsafeBytes { body(SFNTReader(bytes: $0)) }
+        func withReader<Result>(_ body: (borrowing SFNTReader) -> Result) -> Result {
+            body(SFNTReader(bytes: bytes.span))
         }
     }
 
@@ -157,39 +157,37 @@ package struct FontFace: Sendable {
         let maxp = try table("maxp", minimum: 6)
         let hmtx = try table("hmtx")
 
-        let fields = bytes.withUnsafeBytes { buffer in
-            let reader = SFNTReader(bytes: buffer)
-            // OS/2 fields by the length of table that holds them: version 0 has fsSelection by 64 bytes and the
-            // typographic metrics by 74; version 2 adds sxHeight and sCapHeight at 86 and 88
-            let os2Table = tables["OS/2"]
-            let os2 = os2Table.flatMap { $0.count >= 64 ? $0 : nil }
-            let typographic = os2Table.flatMap { $0.count >= 74 ? $0.lowerBound : nil }
-            let version2 = os2Table.flatMap {
-                $0.count >= 90 && reader.uint16(at: $0.lowerBound) >= 2 ? $0.lowerBound : nil
-            }
-            return (
-                unitsPerEm: reader.uint16(at: head.lowerBound + 18),
-                // head indexToLocFormat: 1 for long loca offsets
-                isLongLoca: reader.int16(at: head.lowerBound + 50) == 1,
-                ascender: reader.int16(at: hhea.lowerBound + 4),
-                descender: reader.int16(at: hhea.lowerBound + 6),
-                lineGap: reader.int16(at: hhea.lowerBound + 8),
-                typographicAscender: typographic.map { reader.int16(at: $0 + 68) },
-                typographicDescender: typographic.map { reader.int16(at: $0 + 70) },
-                typographicLineGap: typographic.map { reader.int16(at: $0 + 72) },
-                xHeight: version2.map { reader.int16(at: $0 + 86) },
-                capHeight: version2.map { reader.int16(at: $0 + 88) },
-                numberOfHMetrics: reader.uint16(at: hhea.lowerBound + 34),
-                glyphCount: reader.uint16(at: maxp.lowerBound + 4),
-                // OS/2 usWeightClass
-                weight: os2.map { reader.uint16(at: $0.lowerBound + 4) } ?? 400,
-                // OS/2 fsSelection bit 0 ITALIC or bit 9 OBLIQUE, else head macStyle bit 1
-                isItalic: os2.map { reader.uint16(at: $0.lowerBound + 62) & 0x201 != 0 }
-                    ?? (reader.uint16(at: head.lowerBound + 44) & 0x2 != 0),
-                characterMap: tables["cmap"].flatMap { Self.findCharacterMap(in: $0, reader: reader) },
-                names: tables["name"].map { Self.readNames(in: $0, reader: reader) } ?? [:]
-            )
+        let reader = SFNTReader(bytes: bytes.span)
+        // OS/2 fields by the length of table that holds them: version 0 has fsSelection by 64 bytes and the
+        // typographic metrics by 74; version 2 adds sxHeight and sCapHeight at 86 and 88
+        let os2Table = tables["OS/2"]
+        let os2 = os2Table.flatMap { $0.count >= 64 ? $0 : nil }
+        let typographic = os2Table.flatMap { $0.count >= 74 ? $0.lowerBound : nil }
+        let version2 = os2Table.flatMap {
+            $0.count >= 90 && reader.uint16(at: $0.lowerBound) >= 2 ? $0.lowerBound : nil
         }
+        let fields = (
+            unitsPerEm: reader.uint16(at: head.lowerBound + 18),
+            // head indexToLocFormat: 1 for long loca offsets
+            isLongLoca: reader.int16(at: head.lowerBound + 50) == 1,
+            ascender: reader.int16(at: hhea.lowerBound + 4),
+            descender: reader.int16(at: hhea.lowerBound + 6),
+            lineGap: reader.int16(at: hhea.lowerBound + 8),
+            typographicAscender: typographic.map { reader.int16(at: $0 + 68) },
+            typographicDescender: typographic.map { reader.int16(at: $0 + 70) },
+            typographicLineGap: typographic.map { reader.int16(at: $0 + 72) },
+            xHeight: version2.map { reader.int16(at: $0 + 86) },
+            capHeight: version2.map { reader.int16(at: $0 + 88) },
+            numberOfHMetrics: reader.uint16(at: hhea.lowerBound + 34),
+            glyphCount: reader.uint16(at: maxp.lowerBound + 4),
+            // OS/2 usWeightClass
+            weight: os2.map { reader.uint16(at: $0.lowerBound + 4) } ?? 400,
+            // OS/2 fsSelection bit 0 ITALIC or bit 9 OBLIQUE, else head macStyle bit 1
+            isItalic: os2.map { reader.uint16(at: $0.lowerBound + 62) & 0x201 != 0 }
+                ?? (reader.uint16(at: head.lowerBound + 44) & 0x2 != 0),
+            characterMap: tables["cmap"].flatMap { Self.findCharacterMap(in: $0, reader: reader) },
+            names: tables["name"].map { Self.readNames(in: $0, reader: reader) } ?? [:]
+        )
         guard fields.unitsPerEm > 0, fields.glyphCount > 0, fields.numberOfHMetrics > 0 else { throw .invalidData }
 
         let trueTypeOutlines = tables["glyf"].flatMap { glyf in

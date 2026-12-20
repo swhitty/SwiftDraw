@@ -32,7 +32,10 @@ let package = Package(
             name: "SwiftDrawWOFF",
             dependencies: [],
             path: "WOFF/Sources",
-            swiftSettings: .upcomingFeatures
+            // as swift-woff2's own target: its font reader is a non-escapable span
+            swiftSettings: .upcomingFeatures + [
+                .enableExperimentalFeature("Lifetimes")
+            ]
         ),
         .executableTarget(
             name: "CommandLine",

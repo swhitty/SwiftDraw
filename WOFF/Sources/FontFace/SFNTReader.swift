@@ -30,19 +30,22 @@
 //
 
 /// Big-endian reads of font tables that return 0 outside the readable bytes, so a malformed font reads as an empty
-/// one instead of trapping. It reads the font's bytes in place, so a memory-mapped font isn't copied.
-struct SFNTReader {
+/// one instead of trapping. It reads the font's bytes in place, so a memory-mapped font isn't copied, and it can't
+/// outlive them: the reader is non-escapable, so it lives no longer than the span it reads.
+struct SFNTReader: ~Escapable {
 
-    let bytes: UnsafeRawBufferPointer
+    let bytes: Span<UInt8>
     /// The end of the readable bytes
     let limit: Int
 
-    init(bytes: UnsafeRawBufferPointer, limit: Int? = nil) {
+    @_lifetime(copy bytes)
+    init(bytes: Span<UInt8>, limit: Int? = nil) {
         self.bytes = bytes
         self.limit = min(limit ?? bytes.count, bytes.count)
     }
 
     /// A reader of the same bytes that stops at `end`
+    @_lifetime(copy self)
     func limited(to end: Int) -> SFNTReader {
         SFNTReader(bytes: bytes, limit: min(end, limit))
     }
@@ -51,6 +54,9 @@ struct SFNTReader {
     func contains(_ end: Int) -> Bool {
         end <= limit
     }
+
+    // Every read checks its offset against `limit`, which is never past the end of `bytes`, before it subscripts:
+    // the span's own subscript traps out of bounds.
 
     func uint8(at offset: Int) -> UInt8 {
         guard offset >= 0, offset < limit else { return 0 }
