@@ -145,6 +145,21 @@ struct ParserColorTests {
         }
     }
 
+    // a first byte of 0x80 or more overflows Int32, so these failed where Int is 32 bits
+    @Test(
+        arguments: [
+            ("#ff0000ff", .rgbi(255, 0, 0, 1)),
+            ("#ff000080", .rgbi(255, 0, 0, 128.0 / 255)),
+            ("#80808080", .rgbi(128, 128, 128, 128.0 / 255)),
+            ("#FFFFFFFF", .rgbi(255, 255, 255, 1)),
+            ("#f008", .rgbi(255, 0, 0, 136.0 / 255)),
+            ("#8888", .rgbi(136, 136, 136, 136.0 / 255)),
+        ] as [(String, DOM.Color)]
+    )
+    func colorHexHighFirstByte(_ text: String, _ expected: DOM.Color) throws {
+        #expect(try XMLParser().parseColor(text) == expected)
+    }
+
     @Test
     func colorP3() throws {
         // percentage 0-100%
