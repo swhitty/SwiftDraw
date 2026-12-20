@@ -42,7 +42,7 @@ extension LayerTree {
         let svg: DOM.SVG
         /// The user's preferred languages for `systemLanguage` (BCP 47 tags, most preferred first).
         let languages: [String]
-        /// Fonts the app supplies, and the families to use for those the document asks for.
+        /// The fonts to use for the families the document asks for.
         let fonts: SVGFonts?
 
         // The use, mask, pattern and marker elements being built. Reaching one again is a cycle.
@@ -759,60 +759,69 @@ extension LayerTree.Builder {
         )
     }
 
+    /// The fonts for a family. `resolving` holds the mapped families already being resolved, which are not
+    /// mapped again, so `SVGFonts` mappings can't loop.
     func makeFonts(
         with font: DOM.FontFamily,
         weight: Int = 400,
-        style: DOM.FontStyle = .normal
+        style: DOM.FontStyle = .normal,
+        resolving: Set<SVGFonts.Family> = []
     ) -> [LayerTree.TextAttributes.Font] {
-        if case .keyword = font, let families = fonts?.families(for: font) {
-            return families.flatMap { makeFonts(mappedFamily: $0, weight: weight, style: style) }
-        }
         switch font {
         case .name(let name):
-            return makeFonts(faceName: name, weight: weight, style: style)
-        case .keyword(.serif):
-            return [.name("Times")]
-        case .keyword(.sansSerif):
-            return [.name("Helvetica")]
-        case .keyword(.monospace):
-            return [.name("Courier")]
-        case .keyword(.fantasy):
-            return [.name("Papyrus")]
-        case .keyword(.cursive):
-            return [.name("Apple Chancery")]
+            return makeFonts(faceName: name, weight: weight, style: style, resolving: resolving)
+        case .keyword(let keyword):
+            let mapped = makeMappedFonts(for: font, weight: weight, style: style, resolving: resolving)
+            guard mapped.isEmpty else { return mapped }
+            switch keyword {
+            case .serif:
+                return [.name("Times")]
+            case .sansSerif:
+                return [.name("Helvetica")]
+            case .monospace:
+                return [.name("Courier")]
+            case .fantasy:
+                return [.name("Papyrus")]
+            case .cursive:
+                return [.name("Apple Chancery")]
+            }
         }
     }
 
-    /// The `@font-face` fonts of a family that best match the weight and style, or the family by name
-    /// when the document declares none (the renderer then picks the weight and style from the system).
-    /// With supplied fonts, a family the document doesn't load is mapped by `SVGFonts.families`, or
-    /// else uses the supplied faces of that family.
+    /// The `@font-face` fonts of a family that best match the weight and style. When the document declares
+    /// none, or none loads, the family's `SVGFonts` mapping, or else the family by name (the renderer then picks
+    /// the weight and style from the system).
     func makeFonts(
         faceName: String,
         weight: Int = 400,
-        style: DOM.FontStyle = .normal
+        style: DOM.FontStyle = .normal,
+        resolving: Set<SVGFonts.Family> = []
     ) -> [LayerTree.TextAttributes.Font] {
         let documentFonts = makeDocumentFonts(family: faceName, weight: weight, style: style)
         guard documentFonts.isEmpty else { return documentFonts }
-
-        if let families = fonts?.families(for: .name(faceName)) {
-            return families.flatMap { makeFonts(mappedFamily: $0, weight: weight, style: style) }
-        }
-        let supplied = makeSuppliedFonts(family: faceName, weight: weight, style: style)
-        return supplied.isEmpty ? [.name(faceName)] : supplied
+        let mapped = makeMappedFonts(for: .name(faceName), weight: weight, style: style, resolving: resolving)
+        return mapped.isEmpty ? [.name(faceName)] : mapped
     }
 
-    /// A family listed in `SVGFonts.families`: the document's `@font-face` fonts, then supplied faces, then
-    /// the installed family. It is not mapped again.
-    func makeFonts(
-        mappedFamily family: String,
+    /// The fonts of each target `SVGFonts` maps a family to, in order, cascading from one to the next; empty
+    /// when there is no mapping, none of its targets loads, or the family is already being resolved.
+    func makeMappedFonts(
+        for family: DOM.FontFamily,
         weight: Int,
-        style: DOM.FontStyle
+        style: DOM.FontStyle,
+        resolving: Set<SVGFonts.Family>
     ) -> [LayerTree.TextAttributes.Font] {
-        let documentFonts = makeDocumentFonts(family: family, weight: weight, style: style)
-        guard documentFonts.isEmpty else { return documentFonts }
-        let supplied = makeSuppliedFonts(family: family, weight: weight, style: style)
-        return supplied.isEmpty ? [.name(family)] : supplied
+        let key = SVGFonts.Family(family)
+        guard !resolving.contains(key), let targets = fonts?.mappings[key] else { return [] }
+        let resolving = resolving.union([key])
+        return targets.flatMap { target -> [LayerTree.TextAttributes.Font] in
+            switch target {
+            case .family(let other):
+                return makeFonts(with: other.domFamily, weight: weight, style: style, resolving: resolving)
+            case .faces(let faces):
+                return makeFonts(faces: SVGFonts.load(faces), weight: weight, style: style)
+            }
+        }
     }
 
     /// The document's `@font-face` fonts of a family that best match the weight and style; empty when
@@ -831,30 +840,22 @@ extension LayerTree.Builder {
         }
     }
 
-    /// The supplied faces of a family that best match the weight and style, matched as `@font-face` faces
-    /// are; empty when there are none, or none can be read.
-    func makeSuppliedFonts(
-        family: String,
+    /// The mapped faces that best match the weight and style, matched as `@font-face` faces are, with only the
+    /// bold or oblique they lack synthesized
+    func makeFonts(
+        faces: [SVGFonts.LoadedFace],
         weight: Int,
         style: DOM.FontStyle
     ) -> [LayerTree.TextAttributes.Font] {
-        guard let fonts else { return [] }
-        let faces = Self.matchFontFaces(
-            fonts.candidates(for: family),
-            weight: weight,
-            style: style,
-            weights: \.weight,
-            style: \.style
-        )
-        return faces.compactMap { face -> LayerTree.TextAttributes.Font? in
-            guard let data = fonts.fontData(at: face.index) else { return nil }
+        let faces = Self.matchFontFaces(faces, weight: weight, style: style, weights: \.weight, style: \.style)
+        return faces.map { face -> LayerTree.TextAttributes.Font in
             let synthesis = Self.makeFontSynthesis(
                 faceWeight: face.weight,
                 faceStyle: face.style,
                 weight: weight,
                 style: style
             )
-            return synthesis.isEmpty ? .truetype(data) : .synthesized(.truetype(data), synthesis)
+            return synthesis.isEmpty ? .truetype(face.sfnt) : .synthesized(.truetype(face.sfnt), synthesis)
         }
     }
 
@@ -930,7 +931,7 @@ extension LayerTree.Builder {
     func makeFont(for source: DOM.FontFace.Source) throws -> LayerTree.TextAttributes.Font {
         switch source {
         case .local(let name):
-            // a supplied face by full name or PostScript name wins over installed fonts
+            // a mapped face by full name or PostScript name wins over installed fonts
             if let data = fonts?.fontData(named: name) {
                 return .truetype(data)
             }
@@ -948,18 +949,9 @@ extension LayerTree.Builder {
             if let (mime, data) = url.decodedData {
                 if mime == "font/truetype" || format == "truetype" {
                     return .truetype(data)
-                } else if mime == "font/woff" || format == "woff" {
-                    #if canImport(Compression)
-                    return try .truetype(WOFFDecoder.decodeWOFF(data))
-                    #else
-                    throw LayerTree.Error.invalid("unsupported font: \(mime)")
-                    #endif
-                } else if mime == "font/woff2" || format == "woff2" {
-                    #if canImport(Compression)
-                    return try .truetype(WOFFDecoder.decodeWOFF2(data))
-                    #else
-                    throw LayerTree.Error.invalid("unsupported font: \(mime)")
-                    #endif
+                } else if mime == "font/woff" || format == "woff" || mime == "font/woff2" || format == "woff2" {
+                    // decoded once through the cache shared with mapped fonts; decompressing needs Compression
+                    return try .truetype(FontCache.shared.sfnt(for: .data(data)))
                 } else {
                     throw LayerTree.Error.invalid("unsupported font: \(mime)")
                 }

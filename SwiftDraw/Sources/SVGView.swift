@@ -36,7 +36,7 @@ public struct SVGView: View {
 
     /// Draws an SVG from a bundle.
     ///
-    /// - Parameter fonts: Fonts the SVG can use that it doesn't embed.
+    /// - Parameter fonts: The fonts to use for the families the SVG asks for; `SVGFonts.default` when nil.
     public init(_ name: String, bundle: Bundle = .main, fonts: SVGFonts? = nil) {
         self.svg = SVG(named: name, in: bundle, fonts: fonts)
     }

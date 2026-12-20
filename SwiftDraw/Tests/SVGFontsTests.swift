@@ -31,6 +31,7 @@
 
 @testable import SwiftDraw
 @testable import SwiftDrawDOM
+@testable import SwiftDrawWOFF
 import Foundation
 import Testing
 
@@ -38,14 +39,20 @@ struct SVGFontsTests {
 
     private let roboto: Data
     private let silkscreen: Data
+    private let sourceCodePro: Data
+    private let robotoURL: URL
+    private let silkscreenURL: URL
 
     init() throws {
-        roboto = try Data(contentsOf: Bundle.test.url(forResource: "Roboto-Regular.ttf"))
-        silkscreen = try Data(contentsOf: Bundle.test.url(forResource: "Silkscreen-Regular.ttf"))
+        robotoURL = try Bundle.test.url(forResource: "Roboto-Regular.ttf")
+        silkscreenURL = try Bundle.test.url(forResource: "Silkscreen-Regular.ttf")
+        roboto = try Data(contentsOf: robotoURL)
+        silkscreen = try Data(contentsOf: silkscreenURL)
+        sourceCodePro = try Data(contentsOf: Bundle.test.url(forResource: "SourceCodePro-Regular.otf"))
     }
 
     /// The fonts of each `<text>`, through `DOM.SVG.parse` and `LayerTree` so this runs on every platform.
-    private func fonts(
+    static func fonts(
         _ body: String,
         styles: String = "",
         fonts: SVGFonts?
@@ -67,114 +74,151 @@ struct SVGFontsTests {
         return collect(LayerTree.Builder(svg: svg, fonts: fonts).makeLayer())
     }
 
-    @Test
-    func suppliedFaceFillsInFamilyTheDocumentDoesNotEmbed() throws {
-        let supplied = SVGFonts(faces: [.init(family: "Brand", data: roboto)])
-        let body = #"<text font-family="Brand, serif">a</text>"#
+    private func fonts(
+        _ body: String,
+        styles: String = "",
+        fonts: SVGFonts?
+    ) throws -> [[LayerTree.TextAttributes.Font]] {
+        try Self.fonts(body, styles: styles, fonts: fonts)
+    }
 
-        #expect(try fonts(body, fonts: supplied) == [[.truetype(roboto), .name("Times")]])
-        #expect(try fonts(body, fonts: nil) == [[.name("Brand"), .name("Times")]])
+    // MARK: - Families
+
+    @Test(
+        arguments: [
+            ("serif", SVGFonts.Family.serif), ("sans-serif", .sansSerif), ("SANS-SERIF", .sansSerif),
+            ("monospace", .monospace), ("cursive", .cursive), ("fantasy", .fantasy),
+            ("Helvetica", .name("Helvetica")), ("sans", .name("sans")),
+        ] as [(String, SVGFonts.Family)]
+    )
+    func familyIsKeywordOrName(text: String, family: SVGFonts.Family) {
+        #expect(SVGFonts.Family(text) == family)
     }
 
     @Test
-    func suppliedFaceIsReadFromFile() throws {
-        let url = try Bundle.test.url(forResource: "Silkscreen-Regular.ttf")
-        let supplied = SVGFonts(faces: [.init(family: "Brand", fileURL: url)])
-        #expect(try fonts(#"<text font-family="Brand">a</text>"#, fonts: supplied) == [[.truetype(silkscreen)]])
+    func familyIsStringLiteral() {
+        let family: SVGFonts.Family = "sans-serif"
+        #expect(family == .sansSerif)
+        #expect(family != .name("sans-serif"))
+        #expect(family.description == "sans-serif")
     }
 
     @Test
-    func suppliedFaceIsReadFromBundle() throws {
-        let supplied = SVGFonts(
-            faces: [
-                .init(family: "Brand", filename: "Silkscreen-Regular.ttf", in: .test),
-                .init(family: "Brand", filename: "Roboto-Regular.ttf", in: .test, weight: 700),
-            ]
-        )
-        let body = #"<text font-family="Brand">a</text><text font-family="Brand" font-weight="bold">b</text>"#
-        #expect(try fonts(body, fonts: supplied) == [[.truetype(silkscreen)], [.truetype(roboto)]])
-    }
-
-    @Test
-    func faceMissingFromBundleIsSkipped() throws {
-        let supplied = SVGFonts(faces: [.init(family: "Brand", filename: "No-Such-Font.ttf", in: .test)])
-        #expect(try fonts(#"<text font-family="Brand">a</text>"#, fonts: supplied) == [[.name("Brand")]])
-    }
-
-    @Test
-    func sourcesAreComparedByValue() throws {
-        let url = try Bundle.test.url(forResource: "Roboto-Regular.ttf")
-        #expect(SVGFonts.Face.Source.fileURL(url) == .file(named: "Roboto-Regular.ttf", in: .test))
-        #expect(SVGFonts.Face.Source.data(roboto) == .data(roboto))
-        #expect(SVGFonts.Face.Source.data(roboto) != .data(silkscreen))
-        #expect(SVGFonts.Face.Source.data(roboto) != .fileURL(url))
-    }
-
-    @Test
-    func unreadableFaceIsSkipped() throws {
-        let missing = URL(fileURLWithPath: "/no/such/font-\(UUID().uuidString).ttf")
-        let supplied = SVGFonts(faces: [.init(family: "Brand", fileURL: missing)])
-        #expect(try fonts(#"<text font-family="Brand">a</text>"#, fonts: supplied) == [[.name("Brand")]])
-    }
-
-    @Test
-    func genericMappingPicksSuppliedFace() throws {
-        let supplied = SVGFonts(
-            faces: [.init(family: "Brand", data: roboto)],
-            families: [.keyword(.sansSerif): ["Brand", "Helvetica"]]
-        )
+    func keywordMappingUsesTargetsInOrder() throws {
+        let mapped = SVGFonts([.sansSerif: [.file(silkscreenURL), .family("Helvetica")]])
         let body = #"<text font-family="sans-serif">a</text><text font-family="serif">b</text>"#
 
         #expect(
-            try fonts(body, fonts: supplied) == [
-                [.truetype(roboto), .name("Helvetica")],
+            try fonts(body, fonts: mapped) == [
+                [.truetype(silkscreen), .name("Helvetica")],
                 [.name("Times")],
             ]
         )
     }
 
     @Test
-    func familyNameMappingPicksSuppliedFace() throws {
-        let supplied = SVGFonts(
-            faces: [.init(family: "Brand", data: roboto)],
-            families: [.name("Arial"): ["Brand"]]
-        )
-        #expect(try fonts(#"<text font-family="Arial">a</text>"#, fonts: supplied) == [[.truetype(roboto)]])
+    func keywordMappingToFamily() throws {
+        let mapped = SVGFonts([.monospace: [.family("Menlo")]])
+        #expect(try fonts(#"<text font-family="monospace">a</text>"#, fonts: mapped) == [[.name("Menlo")]])
     }
 
     @Test
-    func mappedFamiliesAreNotMappedAgain() throws {
-        let supplied = SVGFonts(
-            families: [
-                .keyword(.serif): ["A"],
-                .name("A"): ["B"],
+    func nameMappingReplacesFamily() throws {
+        let mapped = SVGFonts(["Arial": [.data(roboto)]])
+        let body = #"<text font-family="Arial, serif">a</text><text font-family="Verdana">b</text>"#
+
+        #expect(
+            try fonts(body, fonts: mapped) == [
+                [.truetype(roboto), .name("Times")],
+                [.name("Verdana")],
             ]
         )
-        #expect(try fonts(#"<text font-family="serif">a</text>"#, fonts: supplied) == [[.name("A")]])
+        #expect(try fonts(body, fonts: nil) == [[.name("Arial"), .name("Times")], [.name("Verdana")]])
     }
 
     @Test
-    func documentFontFaceWins() throws {
-        let supplied = SVGFonts(
-            faces: [.init(family: "Brand", data: roboto)],
-            families: [.name("Brand"): ["Helvetica"]]
-        )
+    func nameSpelledLikeKeywordDoesNotMapKeyword() throws {
+        let mapped = SVGFonts([.name("serif"): [.data(roboto)]])
+        #expect(try fonts(#"<text font-family="serif">a</text>"#, fonts: mapped) == [[.name("Times")]])
+    }
+
+    // MARK: - Targets
+
+    @Test
+    func targetThatDoesNotLoadIsSkipped() throws {
+        let missing = URL(fileURLWithPath: "/no/such/font-\(UUID().uuidString).ttf")
+        let mapped = SVGFonts([
+            "Brand": [.file(missing), .resource("No-Such-Font.ttf", in: .test), .data(Data("bad".utf8)), .data(roboto)]
+        ])
+        #expect(try fonts(#"<text font-family="Brand">a</text>"#, fonts: mapped) == [[.truetype(roboto)]])
+    }
+
+    @Test
+    func familyIsKeptWhenNoTargetLoads() throws {
+        let missing = URL(fileURLWithPath: "/no/such/font-\(UUID().uuidString).ttf")
+        let mapped = SVGFonts(["Brand": [.file(missing)], .serif: [.file(missing)]])
+        let body = #"<text font-family="Brand">a</text><text font-family="serif">b</text>"#
+        #expect(try fonts(body, fonts: mapped) == [[.name("Brand")], [.name("Times")]])
+    }
+
+    @Test
+    func resourceTargetIsReadFromBundle() throws {
+        let mapped = SVGFonts(["Brand": [.resource("Silkscreen-Regular.ttf", in: .test)]])
+        #expect(try fonts(#"<text font-family="Brand">a</text>"#, fonts: mapped) == [[.truetype(silkscreen)]])
+    }
+
+    @Test
+    func familyTargetUsesItsOwnMapping() throws {
+        let mapped = SVGFonts([.serif: [.family("A")], "A": [.family("B")], .cursive: [.family(.sansSerif)]])
+        let body = #"<text font-family="serif">a</text><text font-family="cursive">b</text>"#
+        #expect(try fonts(body, fonts: mapped) == [[.name("B")], [.name("Helvetica")]])
+    }
+
+    @Test
+    func familyTargetsDoNotLoop() throws {
+        let mapped = SVGFonts([
+            "A": [.family("B")],
+            "B": [.family("A"), .data(roboto)],
+            .serif: [.family(.serif)],
+        ])
+        let body = #"<text font-family="A">a</text><text font-family="serif">b</text>"#
+        #expect(try fonts(body, fonts: mapped) == [[.name("A"), .truetype(roboto)], [.name("Times")]])
+    }
+
+    @Test
+    func familyTargetUsesDocumentFontFace() throws {
+        let mapped = SVGFonts([.serif: [.family("Brand")]])
         let styles = """
             @font-face { font-family: 'Brand'; src: url(data:font/truetype;base64,\(silkscreen.base64EncodedString())); }
             """
         #expect(
-            try fonts(#"<text font-family="Brand">a</text>"#, styles: styles, fonts: supplied) == [
+            try fonts(#"<text font-family="serif">a</text>"#, styles: styles, fonts: mapped) == [
+                [.truetype(silkscreen)]
+            ]
+        )
+    }
+
+    // MARK: - @font-face
+
+    @Test
+    func documentFontFaceWins() throws {
+        let mapped = SVGFonts(["Brand": [.data(roboto)]])
+        let styles = """
+            @font-face { font-family: 'Brand'; src: url(data:font/truetype;base64,\(silkscreen.base64EncodedString())); }
+            """
+        #expect(
+            try fonts(#"<text font-family="Brand">a</text>"#, styles: styles, fonts: mapped) == [
                 [.truetype(silkscreen)]
             ]
         )
     }
 
     @Test
-    func documentFontFaceThatDoesNotLoadFallsBackToSuppliedFace() throws {
-        let supplied = SVGFonts(faces: [.init(family: "Brand", data: roboto)])
+    func documentFontFaceThatDoesNotLoadFallsBackToMapping() throws {
+        let mapped = SVGFonts(["Brand": [.data(roboto)]])
         let styles = "@font-face { font-family: 'Brand'; src: url(data:font/unknown;base64,AAAA); }"
         #expect(
-            try fonts(#"<text font-family="Brand">a</text>"#, styles: styles, fonts: supplied) == [
+            try fonts(#"<text font-family="Brand">a</text>"#, styles: styles, fonts: mapped) == [
                 [.truetype(roboto)]
             ]
         )
@@ -184,21 +228,16 @@ struct SVGFontsTests {
         ("Silkscreen", "silkscreen"), ("SILKSCREEN", "silkscreen"),
         ("Roboto", "roboto"), ("RobotoRegular", "roboto"), ("robotoregular", "roboto"),
     ])
-    func localFindsSuppliedFaceByFullOrPostScriptName(name: String, expected: String) throws {
-        let supplied = SVGFonts(
-            faces: [
-                .init(family: "One", data: silkscreen),
-                .init(family: "Two", data: roboto),
-            ]
-        )
+    func localFindsMappedFaceByFullOrPostScriptName(name: String, expected: String) throws {
+        let mapped = SVGFonts(["One": [.data(silkscreen)], .serif: [.faces([.file(robotoURL)])]])
         let styles = "@font-face { font-family: 'F'; src: local('\(name)'); }"
         let data = expected == "roboto" ? roboto : silkscreen
-        #expect(try fonts(#"<text font-family="F">a</text>"#, styles: styles, fonts: supplied) == [[.truetype(data)]])
+        #expect(try fonts(#"<text font-family="F">a</text>"#, styles: styles, fonts: mapped) == [[.truetype(data)]])
     }
 
     @Test
-    func localFallsBackToNextSourceWhenNoSuppliedFaceMatches() throws {
-        let supplied = SVGFonts(faces: [.init(family: "One", data: roboto)])
+    func localFallsBackToNextSourceWhenNoMappedFaceMatches() throws {
+        let mapped = SVGFonts(["One": [.data(roboto)]])
         let styles = """
             @font-face { font-family: 'F'; src: local('No Such Font'), \
             url(data:font/truetype;base64,\(silkscreen.base64EncodedString())); }
@@ -209,59 +248,122 @@ struct SVGFontsTests {
         // without CoreText, local() can't tell whether a font is installed, so names it
         let expected: [LayerTree.TextAttributes.Font] = [.postScript("No Such Font")]
         #endif
-        #expect(try fonts(#"<text font-family="F">a</text>"#, styles: styles, fonts: supplied) == [expected])
+        #expect(try fonts(#"<text font-family="F">a</text>"#, styles: styles, fonts: mapped) == [expected])
+    }
+
+    // MARK: - Weight and style
+
+    @Test
+    func facesAreMatchedByWeightAndStyle() throws {
+        let bold = try roboto.withOS2(weight: 700, italic: false)
+        let italic = try sourceCodePro.withOS2(weight: 400, italic: true)
+        let mapped = SVGFonts([
+            .sansSerif: [
+                .faces([
+                    .data(silkscreen),
+                    .data(bold),
+                    .data(italic),
+                ])
+            ]
+        ])
+        let body = """
+            <text font-family="sans-serif">a</text>
+            <text font-family="sans-serif" font-weight="bold">b</text>
+            <text font-family="sans-serif" font-weight="300">c</text>
+            <text font-family="sans-serif" font-style="italic">d</text>
+            <text font-family="sans-serif" font-style="italic" font-weight="bold">e</text>
+            <text font-family="sans-serif" font-style="oblique">f</text>
+            """
+        #expect(
+            try fonts(body, fonts: mapped) == [
+                [.truetype(silkscreen)],
+                [.truetype(bold)],
+                [.truetype(silkscreen)],
+                [.truetype(italic)],
+                // the italic face has no bold: only the bold is synthesized
+                [.synthesized(.truetype(italic), .bold)],
+                [.truetype(italic)],
+            ]
+        )
     }
 
     @Test
-    func weightMatchingPicksBoldFace() throws {
-        let supplied = SVGFonts(
-            faces: [
-                .init(family: "Brand", data: silkscreen),
-                .init(family: "Brand", data: roboto, weight: 700),
-            ]
-        )
-        let body = """
-            <text font-family="Brand">a</text>
-            <text font-family="Brand" font-weight="bold">b</text>
-            <text font-family="Brand" font-weight="300">c</text>
-            """
-        #expect(
-            try fonts(body, fonts: supplied) == [
-                [.truetype(silkscreen)],
-                [.truetype(roboto)],
-                [.truetype(silkscreen)],
-            ]
-        )
+    func weightAndStyleAreReadFromTheFont() throws {
+        let face = try #require(SVGFonts.load(.data(roboto)))
+        #expect(face.weight == 400...400)
+        #expect(face.style == .normal)
+
+        let boldItalic = try #require(SVGFonts.load(.data(try roboto.withOS2(weight: 700, italic: true))))
+        #expect(boldItalic.weight == 700...700)
+        #expect(boldItalic.style == .italic)
     }
 
     @Test
     func missingWeightAndStyleAreSynthesized() throws {
-        let supplied = SVGFonts(faces: [.init(family: "Brand", data: roboto)])
-        let body = """
-            <text font-family="Brand" font-weight="bold" font-style="italic">a</text>
-            """
-        #expect(try fonts(body, fonts: supplied) == [[.synthesized(.truetype(roboto), [.bold, .oblique])]])
+        let mapped = SVGFonts(["Brand": [.file(robotoURL)]])
+        let body = #"<text font-family="Brand" font-weight="bold" font-style="italic">a</text>"#
+        #expect(try fonts(body, fonts: mapped) == [[.synthesized(.truetype(roboto), [.bold, .oblique])]])
+    }
+
+    #if canImport(Compression)
+    @Test
+    func woff2FaceIsDecoded() throws {
+        let woff2 = try Data(contentsOf: Bundle.test.url(forResource: "Roboto-Regular.woff2"))
+        let mapped = SVGFonts(["Brand": [.data(woff2)]])
+        let result = try fonts(#"<text font-family="Brand">a</text>"#, fonts: mapped)
+
+        guard case .truetype(let data)? = result.first?.first else {
+            Issue.record("expected a TrueType font")
+            return
+        }
+        #expect(try FontFace(data: data).postScriptName == "RobotoRegular")
+    }
+    #else
+    @Test
+    func woff2FaceIsSkippedWithoutCompression() throws {
+        let woff2 = try Data(contentsOf: Bundle.test.url(forResource: "Roboto-Regular.woff2"))
+        let mapped = SVGFonts(["Brand": [.data(woff2), .data(roboto)]])
+        #expect(try fonts(#"<text font-family="Brand">a</text>"#, fonts: mapped) == [[.truetype(roboto)]])
+    }
+    #endif
+
+    // MARK: - Cache
+
+    @Test
+    func fileIsReadOnceThroughTheSharedCache() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("svgfonts-\(UUID().uuidString).ttf")
+        try roboto.write(to: url)
+        let body = #"<text font-family="sans-serif">a</text>"#
+
+        #expect(try fonts(body, fonts: SVGFonts([.sansSerif: [.file(url)]])) == [[.truetype(roboto)]])
+        #expect(FontCache.shared.contains(.url(url.standardizedFileURL)))
+
+        // another configuration of the same file loads it from the cache, not the file
+        try FileManager.default.removeItem(at: url)
+        #expect(try fonts(body, fonts: SVGFonts(["Other": [], .sansSerif: [.file(url)]])) == [[.truetype(roboto)]])
     }
 
     @Test
-    func styleMatchingPicksItalicFace() throws {
-        let supplied = SVGFonts(
-            faces: [
-                .init(family: "Brand", data: silkscreen),
-                .init(family: "Brand", data: roboto, style: .italic),
-            ]
-        )
-        #expect(
-            try fonts(#"<text font-family="Brand" font-style="italic">a</text>"#, fonts: supplied) == [
-                [.truetype(roboto)]
-            ]
-        )
+    func mappedDataAndFontFaceShareTheCache() throws {
+        // bytes no other test uses, so the cache can't hold them already
+        var unique = roboto
+        unique.append(contentsOf: Array(UUID().uuidString.utf8))
+        let styles =
+            "@font-face { font-family: 'Doc'; src: url(data:font/woff;base64,\(unique.base64EncodedString())); }"
+
+        #expect(!FontCache.shared.contains(.data(unique)))
+        _ = try fonts(#"<text font-family="Doc">a</text>"#, styles: styles, fonts: nil)
+        #expect(FontCache.shared.contains(.data(unique)))
+
+        let mapped = SVGFonts(["Brand": [.data(unique)]])
+        #expect(try fonts(#"<text font-family="Brand">a</text>"#, fonts: mapped) == [[.truetype(unique)]])
     }
 
     @Test
     func configurationsAreComparedByIdentity() {
-        let a = SVGFonts(faces: [.init(family: "Brand", data: roboto)])
-        let b = SVGFonts(faces: [.init(family: "Brand", data: roboto)])
+        let a = SVGFonts(["Brand": [.data(roboto)]])
+        let b = SVGFonts(["Brand": [.data(roboto)]])
 
         #expect(SVGFonts.Identity(a) == SVGFonts.Identity(a))
         #expect(SVGFonts.Identity(a) != SVGFonts.Identity(b))
@@ -269,35 +371,28 @@ struct SVGFontsTests {
         #expect(SVGFonts.Identity(nil) == SVGFonts.Identity(nil))
     }
 
-    #if canImport(Compression)
     @Test
-    func woff2FaceIsDecoded() throws {
-        let woff2 = try Data(contentsOf: Bundle.test.url(forResource: "Roboto-Regular.woff2"))
-        let supplied = SVGFonts(faces: [.init(family: "Brand", data: woff2)])
-        let result = try fonts(#"<text font-family="Brand">a</text>"#, fonts: supplied)
-
-        guard case .truetype(let data)? = result.first?.first else {
-            Issue.record("expected a TrueType font")
-            return
-        }
-        #expect(FontNameTable.names(in: data).contains("Roboto"))
+    func targetsAreComparedByValue() {
+        #expect(SVGFonts.Target.file(robotoURL) == .faces([.file(robotoURL)]))
+        #expect(SVGFonts.Target.resource("Roboto-Regular.ttf", in: .test) == .file(robotoURL))
+        #expect(SVGFonts.Target.data(roboto) != .data(silkscreen))
+        #expect(SVGFonts.Target.family("A") != .family("B"))
     }
-    #endif
+}
+
+/// `SVGFonts.default` is global, so it is set only here; an empty configuration changes no other test's fonts.
+@Suite(.serialized)
+struct SVGFontsDefaultTests {
 
     @Test
-    func fontNamesAreReadFromNameTable() {
-        #expect(Set(FontNameTable.names(in: roboto)) == ["Roboto", "RobotoRegular"])
-        #expect(FontNameTable.names(in: silkscreen) == ["Silkscreen"])
-    }
+    func defaultIsUsedWhenNoFontsArePassed() {
+        let fonts = SVGFonts()
+        let other = SVGFonts()
+        SVGFonts.default = fonts
+        defer { SVGFonts.default = nil }
 
-    @Test(arguments: [0, 4, 12, 64, 300])
-    func truncatedFontHasNoNames(length: Int) {
-        #expect(FontNameTable.names(in: roboto.prefix(length)).isEmpty)
-    }
-
-    @Test
-    func invalidFontHasNoNames() {
-        #expect(FontNameTable.names(in: Data("not a font at all, but long enough to read".utf8)).isEmpty)
+        #expect(SVGFonts.resolve(nil) === fonts)
+        #expect(SVGFonts.resolve(other) === other)
     }
 }
 
@@ -307,8 +402,8 @@ struct SVGFontsCacheTests {
     @Test
     func cacheKeepsConfigurationsApart() throws {
         let roboto = try Data(contentsOf: Bundle.test.url(forResource: "Roboto-Regular.ttf"))
-        let a = SVGFonts(faces: [.init(family: "Brand", data: roboto)])
-        let b = SVGFonts(faces: [.init(family: "Brand", data: roboto)])
+        let a = SVGFonts(["Brand": [.data(roboto)]])
+        let b = SVGFonts(["Brand": [.data(roboto)]])
         let cache = SVGGCache(totalCostLimit: 10 * 1024 * 1024)
         let url = URL(fileURLWithPath: "/test/fonts.svg")
         let svg = try #require(SVG(xml: #"<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>"#))
@@ -336,8 +431,8 @@ struct SVGFontsCacheTests {
         ).write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
 
-        let a = SVGFonts(faces: [.init(family: "Brand", data: roboto)])
-        let b = SVGFonts(faces: [.init(family: "Brand", data: silkscreen)])
+        let a = SVGFonts(["Brand": [.data(roboto)]])
+        let b = SVGFonts(["Brand": [.data(silkscreen)]])
 
         let svgA = try #require(SVG(fileURL: url, fonts: a))
         let svgB = try #require(SVG(fileURL: url, fonts: b))
@@ -346,5 +441,35 @@ struct SVGFontsCacheTests {
         #expect(SVG(fileURL: url, fonts: a) == svgA)
         #expect(SVG(fileURL: url, fonts: b) == svgB)
     }
+
+    @Test
+    func graphicsFontIsMadeOnce() throws {
+        let roboto = try Data(contentsOf: Bundle.test.url(forResource: "Roboto-Regular.ttf"))
+        let font = try #require(FontCache.shared.graphicsFont(for: .data(roboto)))
+        #expect(FontCache.shared.graphicsFont(for: .data(roboto)) === font)
+        #expect(FontCache.shared.graphicsFont(for: .data(Data("not a font".utf8))) == nil)
+    }
 }
 #endif
+
+extension Data {
+
+    /// A copy of a TrueType or OpenType font with its `OS/2` weight class and italic bit replaced, standing in for
+    /// the bold and italic faces the fixtures lack
+    fileprivate func withOS2(weight: UInt16, italic: Bool) throws -> Data {
+        var data = self
+        let bytes = [UInt8](self)
+        func uint16(_ offset: Int) -> Int { Int(bytes[offset]) << 8 | Int(bytes[offset + 1]) }
+        func uint32(_ offset: Int) -> Int { uint16(offset) << 16 | uint16(offset + 2) }
+        let record = try #require(
+            (0..<uint16(4)).lazy.map { 12 + $0 * 16 }.first { bytes[$0..<$0 + 4].elementsEqual("OS/2".utf8) }
+        )
+        let os2 = startIndex + uint32(record + 8)
+        data[os2 + 4] = UInt8(weight >> 8)
+        data[os2 + 5] = UInt8(weight & 0xFF)
+        let selection = UInt16(uint16(uint32(record + 8) + 62)) & ~0x201 | (italic ? 0x1 : 0x40)
+        data[os2 + 62] = UInt8(selection >> 8)
+        data[os2 + 63] = UInt8(selection & 0xFF)
+        return data
+    }
+}

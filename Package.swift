@@ -30,7 +30,8 @@ let package = Package(
         ),
         .target(
             name: "SwiftDrawWOFF",
-            dependencies: [],
+            // for Mutex, in the vendored FontCache
+            dependencies: ["SwiftDrawDOM"],
             path: "WOFF/Sources",
             // as swift-woff2's own target: its font reader is a non-escapable span
             swiftSettings: .upcomingFeatures + [

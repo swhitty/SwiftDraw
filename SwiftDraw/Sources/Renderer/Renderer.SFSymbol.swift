@@ -75,7 +75,7 @@ public struct SFSymbolRenderer {
         self.isLegacyInsets = isLegacyInsets
         self.ultralightStrokeScale = ultralightStrokeScale
         self.blackStrokeScale = blackStrokeScale
-        self.fonts = fonts
+        self.fonts = SVGFonts.resolve(fonts)
     }
 
     public func render(regular: URL, ultralight: URL?, black: URL?) throws -> String {

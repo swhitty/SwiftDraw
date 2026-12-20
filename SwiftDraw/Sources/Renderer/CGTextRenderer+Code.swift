@@ -122,7 +122,7 @@ public extension CGTextRenderer {
         fonts: SVGFonts?,
         precision: Int
     ) -> String {
-        let layer = LayerTree.Builder(svg: svg, fonts: fonts).makeLayer()
+        let layer = LayerTree.Builder(svg: svg, fonts: SVGFonts.resolve(fonts)).makeLayer()
         let commandSize = LayerTree.Size(svg.width, svg.height)
 
         let formatter = CoordinateFormatter(

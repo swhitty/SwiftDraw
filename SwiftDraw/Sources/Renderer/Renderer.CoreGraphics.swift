@@ -40,6 +40,7 @@ import AppKit
 #endif
 
 import SwiftDrawDOM
+import SwiftDrawWOFF
 
 struct CGTypes: RendererTypes, Sendable {
     typealias Float = CGFloat
@@ -293,10 +294,9 @@ struct CGProvider: RendererTypeProvider {
     ) -> CTFont? {
         switch font {
         case .truetype(let data):
-            // an @font-face font is already the face matching the weight and style
-            guard let provider = CGDataProvider(data: data as CFData),
-                let cgFont = CGFont(provider)
-            else { return nil }
+            // an @font-face or mapped font is already the face matching the weight and style; its CGFont is
+            // made once, by the shared cache, and not registered with CoreText
+            guard let cgFont = FontCache.shared.graphicsFont(for: .data(data)) else { return nil }
             return CTFontCreateWithGraphicsFont(cgFont, size, nil, nil)
         case .name(let name):
             let ctFont = CTFontCreateWithName(name as CFString, size, nil)

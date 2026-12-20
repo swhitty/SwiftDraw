@@ -200,7 +200,7 @@ public struct AsyncSVGView<Content>: View where Content: View {
         RequestID(
             request: request,
             options: options.rawValue,
-            fonts: SVGFonts.Identity(fonts),
+            fonts: SVGFonts.Identity(SVGFonts.resolve(fonts)),
             session: ObjectIdentifier(session)
         )
     }

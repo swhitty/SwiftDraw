@@ -94,6 +94,67 @@ struct SFSymbolTrueTypeTextTests {
         #expect(template.black.contents.paths.count == 1)
     }
 
+    /// A generic family mapped to a font file is outlined with that font's glyphs, as if the SVG embedded it
+    @Test(arguments: ["Roboto-Regular.ttf", "Silkscreen-Regular.ttf"])
+    func mappedFontIsOutlined(fontName: String) throws {
+        let url = try Bundle.test.url(forResource: fontName)
+        let fonts = SVGFonts([.sansSerif: [.file(url)]])
+        let svg = try DOM.SVG.parse(
+            xml: """
+                <svg width="64" height="64" xmlns="http://www.w3.org/2000/svg">
+                  <text font-family="sans-serif" font-size="35" x="14" y="45">W</text>
+                </svg>
+                """
+        )
+        let embedded = try DOM.SVG.parse(
+            xml: """
+                <svg width="64" height="64" xmlns="http://www.w3.org/2000/svg">
+                  <style>
+                    @font-face { font-family: Test; src: url(data:font/truetype;base64,\(
+                        try Data(contentsOf: url).base64EncodedString()
+                    )); }
+                  </style>
+                  <text font-family="Test" font-size="35" x="14" y="45">W</text>
+                </svg>
+                """
+        )
+        let paths = try #require(SFSymbolRenderer.getPaths(for: svg, fonts: fonts))
+        let expected = try #require(SFSymbolRenderer.getPaths(for: embedded))
+        try #require(paths.count == 1)
+        try #require(expected.count == 1)
+        #expect(paths[0].path.bounds == expected[0].path.bounds)
+
+        let renderer = SFSymbolRenderer(
+            size: .small,
+            options: [],
+            insets: .init(),
+            insetsUltralight: .init(),
+            insetsBlack: .init(),
+            precision: 3,
+            isLegacyInsets: false,
+            fonts: fonts
+        )
+        let template = try SFSymbolTemplate.parse(renderer.render(default: svg, ultralight: nil, black: nil))
+        #expect(template.regular.contents.paths.count == 1)
+    }
+
+    /// The two fixtures' W differ, so matching bounds above means the mapped font was used
+    @Test
+    func mappedFontsGiveDifferentOutlines() throws {
+        let svg = try DOM.SVG.parse(
+            xml: """
+                <svg width="64" height="64" xmlns="http://www.w3.org/2000/svg">
+                  <text font-family="sans-serif" font-size="35" x="14" y="45">W</text>
+                </svg>
+                """
+        )
+        let roboto = SVGFonts([.sansSerif: [.file(try Bundle.test.url(forResource: "Roboto-Regular.ttf"))]])
+        let silkscreen = SVGFonts([.sansSerif: [.file(try Bundle.test.url(forResource: "Silkscreen-Regular.ttf"))]])
+        let a = try #require(SFSymbolRenderer.getPaths(for: svg, fonts: roboto)?.first)
+        let b = try #require(SFSymbolRenderer.getPaths(for: svg, fonts: silkscreen)?.first)
+        #expect(a.path.bounds != b.path.bounds)
+    }
+
     /// Each run records the face it used, and the characters no face has
     @Test
     func shapingRecordsTheFaceEachRunUsed() throws {
