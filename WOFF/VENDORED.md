@@ -53,10 +53,24 @@ Left out:
 Every other line is as upstream has it. SwiftDraw's `.swift-format` is the same as swift-woff2's, and `swift format`
 changes nothing in the copied files.
 
+## Tests
+
+swift-woff2's `Tests/FontFace/*.swift` are copied to `SwiftDraw/Tests/WOFF/FontFace`, using the same fixtures in
+`SwiftDraw/Tests/Test.bundle`. Their local changes:
+
+1. `@testable import WOFF2` → `@testable import SwiftDrawWOFF`.
+2. In `FontFaceTests.swift`, `TrueType fonts report TrueType outlines` (its arguments include a WOFF2 file),
+   `reads WOFF and WOFF2` and `WOFF2 reads the same glyphs as its TTF` are wrapped in `#if canImport(Compression)`,
+   since SwiftDraw decodes WOFF and WOFF2 only there.
+
+`SwiftDraw/Tests/WOFF/FontFaceContentsOfTests.swift` is SwiftDraw's own, and tests the uncached
+`init(contentsOf:)` (change 3 above).
+
 ## Re-syncing
 
 1. Delete the copied files (everything in `WOFF/Sources` but `WOFFDecoder.swift`), and copy the files above from the
    new swift-woff2 commit.
 2. Apply the `public` → `package` rewrite (change 1) and re-apply changes 2 and 3.
-3. Check that the only differences from upstream are these changes, then update the commit at the top of this file.
-4. `swift test` on macOS and `./container-run-tests.sh` on Linux, and `swiftdraw-diff compare` for the WOFF samples.
+3. Copy `Tests/FontFace/*.swift` to `SwiftDraw/Tests/WOFF/FontFace` and re-apply the test changes.
+4. Check that the only differences from upstream are these changes, then update the commit at the top of this file.
+5. `swift test` on macOS and `./container-run-tests.sh` on Linux, and `swiftdraw-diff compare` for the WOFF samples.
