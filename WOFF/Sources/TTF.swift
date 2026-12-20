@@ -101,7 +101,8 @@ struct TTF {
         // Check for valid sfnt version
         // 0x00010000 = TrueType outlines
         // 0x4F54544F = "OTTO" = OpenType with CFF
-        guard sfntVersion == 0x00010000 || sfntVersion == 0x4F54544F else {
+        // 0x74727565 = "true" = TrueType, the older Apple signature that CoreText also reads
+        guard sfntVersion == 0x00010000 || sfntVersion == 0x4F54544F || sfntVersion == 0x74727565 else {
             throw TTFError.invalidSignature
         }
 
@@ -206,7 +207,7 @@ struct TTF {
 extension TTF {
     /// TTF file header information
     struct Header {
-        /// The sfnt version (0x00010000 for TrueType, "OTTO" for OpenType/CFF)
+        /// The sfnt version (0x00010000 or "true" for TrueType, "OTTO" for OpenType/CFF)
         let sfntVersion: UInt32
         /// Number of tables in the font
         let numTables: UInt16
