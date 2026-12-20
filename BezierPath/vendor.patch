@@ -1,0 +1,205 @@
+--- a/BezierCurve+Intersection.swift
++++ b/BezierCurve+Intersection.swift
+@@ -430,12 +430,12 @@
+ /// A curve split into at most five pieces, each monotone in x and y, so each
+ /// lies within the box of its own end points.
+ struct MonotonePieces {
+-    private var storage: InlineArray<5, CurvePiece>
++    private var storage: FixedArray<CurvePiece>
+     private(set) var count = 0
+ 
+     init(_ curve: BezierCurve) {
+         let whole = CurvePiece(curve.from, curve.control1, curve.control2, curve.to, 0, 1)
+-        storage = .init(repeating: whole)
++        storage = .init(count: 5, repeating: whole)
+         var count = 0
+         Self.forEach(curve) { piece in
+             storage[count] = piece
+@@ -815,7 +815,8 @@
+ /// Intersections of one curve pair, held inline, sorted by `t1` and merged
+ /// when closer than a tolerance.
+ struct IntersectionHits {
+-    private var storage: InlineArray<16, CurveIntersection> = .init(
++    private var storage: FixedArray<CurveIntersection> = .init(
++        count: 16,
+         repeating: CurveIntersection(t1: 0, t2: 0, point: .zero)
+     )
+     private(set) var count = 0
+--- a/BezierCurve.swift
++++ b/BezierCurve.swift
+@@ -418,17 +418,17 @@
+ struct ArcTable {
+     private(set) var arc: ArcLength
+     /// Where each stretch ends, and the length up to there.
+-    private var ends: InlineArray<32, Double>
+-    private var lengths: InlineArray<32, Double>
++    private var ends: FixedArray<Double>
++    private var lengths: FixedArray<Double>
+     /// The speed where each stretch ends, and at the curve's start.
+-    private var speeds: InlineArray<32, Double>
++    private var speeds: FixedArray<Double>
+     private var startSpeed = 0.0
+     /// Likewise 1/v and v′/v³, from the speed v and its slope v′ in the
+     /// parameter, as the first guess wants them, and 1/span for each
+     /// stretch: worked out while building, off the lookups' critical path.
+-    private var inverseSpeeds: InlineArray<32, Double>
+-    private var bends: InlineArray<32, Double>
+-    private var inverseSpans: InlineArray<32, Double>
++    private var inverseSpeeds: FixedArray<Double>
++    private var bends: FixedArray<Double>
++    private var inverseSpans: FixedArray<Double>
+     private var startInverseSpeed = 0.0
+     private var startBend = 0.0
+     /// How many stretches, or -1 when there were too many to keep.
+@@ -444,12 +444,12 @@
+     /// measuring curve after curve is spared clearing its storage for each.
+     init() {
+         arc = ArcLength(BezierCurve(from: .zero, to: .zero), accuracy: 1e-8, total: 0)
+-        ends = InlineArray(repeating: 0)
+-        lengths = InlineArray(repeating: 0)
+-        speeds = InlineArray(repeating: 0)
+-        inverseSpeeds = InlineArray(repeating: 0)
+-        bends = InlineArray(repeating: 0)
+-        inverseSpans = InlineArray(repeating: 0)
++        ends = FixedArray(count: 32, repeating: 0)
++        lengths = FixedArray(count: 32, repeating: 0)
++        speeds = FixedArray(count: 32, repeating: 0)
++        inverseSpeeds = FixedArray(count: 32, repeating: 0)
++        bends = FixedArray(count: 32, repeating: 0)
++        inverseSpans = FixedArray(count: 32, repeating: 0)
+         total = 0
+     }
+ 
+@@ -863,8 +863,8 @@
+         // is no farther than its neighbours brackets a local minimum.
+         let samples = 16
+         let step = 1 / Double(samples)
+-        var points = InlineArray<17, Point>(repeating: .zero)
+-        var distances = InlineArray<17, Double>(repeating: 0)
++        var points = FixedArray<Point>(count: 17, repeating: .zero)
++        var distances = FixedArray<Double>(count: 17, repeating: 0)
+         for i in 0...samples {
+             points[i] = self.point(at: Double(i) * step)
+             distances[i] = (points[i] - point).lengthSquared
+@@ -1005,8 +1005,8 @@
+ 
+ /// Up to eight parameters held inline, for the few split points one curve
+ /// produces.
+-struct SmallParameters: BitwiseCopyable {
+-    private var storage: InlineArray<8, Double> = .init(repeating: 0)
++struct SmallParameters {
++    private var storage: FixedArray<Double> = .init(count: 8, repeating: 0)
+     private(set) var count = 0
+ 
+     subscript(index: Int) -> Double {
+--- a/BezierPath+Bounds.swift
++++ b/BezierPath+Bounds.swift
+@@ -41,7 +41,8 @@
+         var current = Point.zero
+         var start = Point.zero
+         let span = segments
+-        for segment in span {
++        for i in span.indices {
++            let segment = span[i]
+             switch segment {
+             case let .move(to: p):
+                 current = p
+--- a/BezierPath+Curves.swift
++++ b/BezierPath+Curves.swift
+@@ -287,7 +287,8 @@
+     func applying(_ transform: AffineTransform) -> BezierPath {
+         var path = BezierPath(capacity: segments.count)
+         let span = segments
+-        for segment in span {
++        for i in span.indices {
++            let segment = span[i]
+             switch segment {
+             case let .move(to: p):
+                 path.move(to: p.applying(transform))
+@@ -317,7 +318,8 @@
+         var hasDrawing = false
+ 
+         let span = segments
+-        for segment in span {
++        for i in span.indices {
++            let segment = span[i]
+             switch segment {
+             case let .move(to: p):
+                 if hasDrawing { result.append(currentPath) }
+@@ -353,7 +355,8 @@
+         var current = Point.zero
+         var start = Point.zero
+         let span = segments
+-        for segment in span {
++        for i in span.indices {
++            let segment = span[i]
+             switch segment {
+             case let .move(to: p):
+                 path.move(to: p)
+--- a/BezierPath+LineIntersection.swift
++++ b/BezierPath+LineIntersection.swift
+@@ -42,7 +42,8 @@
+         var start = Point.zero
+ 
+         let span = segments
+-        for segment in span {
++        for i in span.indices {
++            let segment = span[i]
+             switch segment {
+             case let .move(to: p):
+                 current = p
+--- a/BezierPath+Stroke.swift
++++ b/BezierPath+Stroke.swift
+@@ -350,7 +350,7 @@
+         let a = to - control2 * 3 + control1 * 3 - from
+         @inline(__always) func at(_ t: Double) -> Point { ((a * t + b) * t + c) * t + from }
+         @inline(__always) func slope(_ t: Double) -> Point { (a * (3 * t) + b * 2) * t + c }
+-        let samples: InlineArray<6, Double> = [0.15, 0.3, 0.45, 0.6, 0.75, 0.9]
++        let samples: FixedArray<Double> = [0.15, 0.3, 0.45, 0.6, 0.75, 0.9]
+         for k in samples.indices {
+             let s = samples[k]
+             let q = candidate.point(at: s)
+--- a/BezierPath.swift
++++ b/BezierPath.swift
+@@ -119,27 +119,13 @@
+     }
+ }
+ 
+-extension BezierPath: Equatable {
++extension BezierPath {
+     @inlinable
+     package static func == (lhs: borrowing BezierPath, rhs: borrowing BezierPath) -> Bool {
+         lhs.storage == rhs.storage
+     }
+ }
+ 
+-extension BezierPath: Iterable {
+-    package typealias Element = Segment
+-    package typealias BorrowingIterator = UniqueArray<Segment>.BorrowingIterator
+-
+-    @inlinable
+-    @_lifetime(borrow self)
+-    package func makeBorrowingIterator() -> BorrowingIterator {
+-        storage.makeBorrowingIterator()
+-    }
+-
+-    @inlinable
+-    package var underestimatedCount: Int { storage.count }
+-}
+-
+ extension UniqueArray where Element: Copyable {
+     /// The elements copied into an `Array`, for APIs that need a collection.
+     package var array: [Element] {
+--- a/SegmentContainer.swift
++++ b/SegmentContainer.swift
+@@ -93,10 +93,3 @@
+         get { span }
+     }
+ }
+-
+-extension InlineArray: SegmentContainer where Element == BezierPath.Segment {
+-    package var segments: Span<BezierPath.Segment> {
+-        @_lifetime(borrow self)
+-        get { span }
+-    }
+-}
