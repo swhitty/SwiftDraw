@@ -108,6 +108,9 @@ struct WOFF2 {
         let flavor = data.readUInt32(at: &offset)
         let length = data.readUInt32(at: &offset)
         let numTables = data.readUInt16(at: &offset)
+        guard sfntTableCountLimit.contains(numTables) else {
+            throw WOFF2Error.invalidHeader
+        }
         let reserved = data.readUInt16(at: &offset)
         let totalSfntSize = data.readUInt32(at: &offset)
         let totalCompressedSize = data.readUInt32(at: &offset)
@@ -244,16 +247,18 @@ struct WOFF2 {
         }
 
         compressedDataOffset = tempOffset
-        let compressedLength = Int(header.totalCompressedSize)
 
-        guard compressedDataOffset + compressedLength <= data.count else {
+        guard
+            let range = data.byteRange(offset: compressedDataOffset, length: header.totalCompressedSize),
+            let totalSfntSize = Int(exactly: header.totalSfntSize)
+        else {
             throw WOFF2Error.invalidCompressedData
         }
 
-        let compressedData = data.subdata(in: compressedDataOffset..<(compressedDataOffset + compressedLength))
+        let compressedData = data.subdata(in: range)
 
         do {
-            return try compressedData.decompressBrotli(decompressedSize: Int(header.totalSfntSize))
+            return try compressedData.decompressBrotli(decompressedSize: totalSfntSize)
         } catch {
             throw WOFF2Error.decompressionFailed
         }
@@ -284,8 +289,19 @@ struct WOFF2 {
         let tableDirectorySize = Int(numTables) * 16
         var currentOffset = UInt32(headerSize + tableDirectorySize)
 
-        // Extract table data from decompressed stream, applying transforms
+        // Find each table in the decompressed stream, where they follow one another
+        var tableRanges: [Range<Int>] = []
         var decompressedOffset = 0
+        for table in tables {
+            guard let range = decompressedData.byteRange(offset: decompressedOffset, length: table.decompressedSize)
+            else {
+                throw WOFF2Error.invalidCompressedData
+            }
+            tableRanges.append(range)
+            decompressedOffset = range.upperBound
+        }
+
+        // Extract table data from decompressed stream, applying transforms
         var tableDataList: [(tag: String, checksum: UInt32, offset: UInt32, length: UInt32, data: Data)] = []
 
         // Find glyf and loca indices for transform handling
@@ -310,13 +326,7 @@ struct WOFF2 {
 
         // If glyf is transformed, reconstruct it
         if glyfTransformed, let gi = glyfIndex {
-            // Find glyf offset in decompressed data
-            var glyfOffset = 0
-            for i in 0..<gi {
-                glyfOffset += Int(tables[i].decompressedSize)
-            }
-            let glyfSize = Int(tables[gi].decompressedSize)
-            let glyfData = decompressedData.subdata(in: glyfOffset..<(glyfOffset + glyfSize))
+            let glyfData = decompressedData.subdata(in: tableRanges[gi])
 
             let result = try GlyfTransform.reconstruct(from: glyfData)
             reconstructedGlyf = result.glyf
@@ -325,7 +335,6 @@ struct WOFF2 {
 
         // Process each table
         for (index, table) in tables.enumerated() {
-            let tableSize = Int(table.decompressedSize)
             var tableData: Data
 
             if index == glyfIndex, let glyf = reconstructedGlyf {
@@ -336,16 +345,19 @@ struct WOFF2 {
                 tableData = loca
             } else {
                 // Use original decompressed data
-                tableData = decompressedData.subdata(in: decompressedOffset..<(decompressedOffset + tableSize))
+                tableData = decompressedData.subdata(in: tableRanges[index])
             }
 
-            let checksum = calculateChecksum(tableData)
-            tableDataList.append((table.tag, checksum, currentOffset, UInt32(tableData.count), tableData))
-
             // Advance offset, padding to 4-byte boundary
-            let paddedLength = (UInt32(tableData.count) + 3) & ~3
-            currentOffset += paddedLength
-            decompressedOffset += tableSize
+            guard
+                let length = UInt32(exactly: tableData.count),
+                let nextOffset = sfntOffset(currentOffset, advancedBy: tableData.count)
+            else {
+                throw WOFF2Error.invalidFormat
+            }
+            let checksum = calculateChecksum(tableData)
+            tableDataList.append((table.tag, checksum, currentOffset, length, tableData))
+            currentOffset = nextOffset
         }
 
         // Build sfnt data
@@ -366,8 +378,10 @@ struct WOFF2 {
         var dataOffset = UInt32(headerSize + tableDirectorySize)
         for table in sortedTables {
             sortedWithOffsets.append((table.tag, table.checksum, dataOffset, table.length, table.data))
-            let paddedLength = (table.length + 3) & ~3
-            dataOffset += paddedLength
+            guard let nextOffset = sfntOffset(dataOffset, advancedBy: table.data.count) else {
+                throw WOFF2Error.invalidFormat
+            }
+            dataOffset = nextOffset
         }
 
         // Write table directory
@@ -454,17 +468,16 @@ struct WOFF2 {
             offset += 4  // Skip length
 
             if tag == "name" {
-                nameTableOffset = Int(tableOffset)
+                nameTableOffset = Int(exactly: tableOffset)
                 break
             }
         }
 
-        guard let nameTableOffset else { return nil }
+        guard let nameTableOffset, fontData.byteRange(offset: nameTableOffset, length: 6) != nil else {
+            return nil
+        }
 
         offset = nameTableOffset
-
-        // Read the name table header
-        guard offset + 6 <= fontData.count else { return nil }
 
         _ = fontData.readUInt16(at: &offset)  // format
         let count = fontData.readUInt16(at: &offset)
@@ -485,9 +498,9 @@ struct WOFF2 {
             if nameID == 6 {
                 // storageOffset is relative to the start of the name table
                 let actualOffset = nameTableOffset + Int(storageOffset) + Int(stringOffset)
-                guard actualOffset + Int(length) <= fontData.count else { return nil }
+                guard let range = fontData.byteRange(offset: actualOffset, length: length) else { return nil }
 
-                let nameData = fontData.subdata(in: actualOffset..<(actualOffset + Int(length)))
+                let nameData = fontData.subdata(in: range)
 
                 // Decode based on platform
                 if platformID == 1 {  // Macintosh

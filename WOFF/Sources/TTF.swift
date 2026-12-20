@@ -160,11 +160,10 @@ struct TTF {
             return nil
         }
 
-        let nameTableOffset = Int(nameTable.offset)
-        var offset = nameTableOffset
-
         // Read the name table header
-        guard offset + 6 <= fontData.count else { return nil }
+        guard let header = fontData.byteRange(offset: nameTable.offset, length: 6) else { return nil }
+        let nameTableOffset = header.lowerBound
+        var offset = nameTableOffset
 
         _ = fontData.readUInt16(at: &offset)  // format
         let count = fontData.readUInt16(at: &offset)
@@ -185,9 +184,9 @@ struct TTF {
             if nameID == 6 {
                 // storageOffset is relative to the start of the name table
                 let actualOffset = nameTableOffset + Int(storageOffset) + Int(stringOffset)
-                guard actualOffset + Int(length) <= fontData.count else { return nil }
+                guard let range = fontData.byteRange(offset: actualOffset, length: length) else { return nil }
 
-                let nameData = fontData.subdata(in: actualOffset..<(actualOffset + Int(length)))
+                let nameData = fontData.subdata(in: range)
 
                 // Decode based on platform
                 if platformID == 1 {  // Macintosh
