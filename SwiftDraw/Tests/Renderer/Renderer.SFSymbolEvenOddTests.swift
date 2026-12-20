@@ -2,7 +2,7 @@
 //  Renderer.SFSymbolEvenOddTests.swift
 //  SwiftDraw
 //
-//  Created by Simon Whitty on 20/12/26.
+//  Created by Simon Whitty on 19/12/26.
 //  Copyright 2026 Simon Whitty
 //
 //  Distributed under the permissive zlib license
@@ -29,9 +29,7 @@
 //  3. This notice may not be removed or altered from any source distribution.
 //
 
-#if canImport(CoreGraphics)
-import CoreGraphics
-#endif
+import SwiftDrawBezierPath
 import SwiftDrawDOM
 import Testing
 @testable import SwiftDraw
@@ -70,39 +68,43 @@ struct RendererSFSymbolEvenOddTests {
         "M5 5H15V15H5Z M25 5H35V15H25Z M2 2H18V18H2Z M22 2H38V18H22Z M0 0H40V20H0Z",
     ]
 
-    // hit testing needs CoreGraphics
-    #if canImport(CoreGraphics)
+    /// Even-odd paths whose subpaths cross: reversing a bar across a square still keeps the fill, but no
+    /// directions for three squares that all overlap leave each pair's overlap empty and all three's filled.
+    static let crossingPaths = [
+        "M0 0H20V20H0Z M5 -5H15V25H5Z",
+        "M0 0H20V20H0Z M10 0H30V20H10Z M5 10H25V30H5Z",
+    ]
+
     @Test(arguments: nestedPaths)
     func nonZeroFillsWhatEvenOddFills(data: String) throws {
-        let original = try makePath(data)
-        let result = SFSymbolRenderer.makeSymbolFill(original, rule: .evenodd, ctm: .identity)
-
-        let provider = CGProvider()
-        let evenOdd = provider.createPath(from: .path(original))
-        let nonZero = provider.createPath(from: .path(result))
-        let points = grid(around: original.bounds).map(provider.createPoint)
-        let wrong = points.count { evenOdd.contains($0, using: .evenOdd) != nonZero.contains($0, using: .winding) }
-        #expect(wrong == 0, "\(wrong) of \(points.count) points filled differently")
+        try expectSameFill(data)
     }
-    #endif
+
+    @Test(arguments: crossingPaths)
+    func nonZeroFillsWhatEvenOddFillsWhereSubpathsCross(data: String) throws {
+        try expectSameFill(data)
+    }
 
     @Test(arguments: nestedPaths)
     func commandsAreKeptApartFromReversedSubpaths(data: String) throws {
         let original = try makePath(data)
-        let result = original.nonZeroReorientation()
+        let result = original.reorientation(rule: .evenodd)
+        #expect(!result.isNormalized)
 
-        let inputSubpaths = original.segments.subpathRanges
-        let outputSubpaths = result.path.segments.subpathRanges
+        let input = original.pathSegments
+        let output = result.path.pathSegments
+        let inputSubpaths = PathOperations.subpathRanges(input)
+        let outputSubpaths = PathOperations.subpathRanges(output)
         try #require(inputSubpaths.count == outputSubpaths.count)
 
         for (before, after) in zip(inputSubpaths, outputSubpaths) {
-            let drawn = Array(original.segments[before.range])
-            let redrawn = Array(result.path.segments[after.range])
+            let drawn = Array(input[before.range])
+            let redrawn = Array(output[after.range])
             if result.reversedSubpaths.contains(before.range) {
-                // the same segments the other way round, from a move of their own
-                #expect(redrawn.count { !$0.isMove } == drawn.count { !$0.isMove })
-                let area = ([.move(to: before.start)] + drawn).signedArea
-                let reversedArea = ([.move(to: after.start)] + redrawn).signedArea
+                // the same curves the other way round; the line a close drew may now be drawn
+                #expect(redrawn.count(where: \.isCurve) == drawn.count(where: \.isCurve))
+                let area = PathOperations.signedArea(of: [.move(to: before.start)] + drawn)
+                let reversedArea = PathOperations.signedArea(of: [.move(to: after.start)] + redrawn)
                 #expect(reversedArea.isApproximately(-area, tolerance: 1e-6 * max(1, abs(area))))
                 #expect(area != 0)
             } else {
@@ -113,29 +115,123 @@ struct RendererSFSymbolEvenOddTests {
 
     @Test func holesAreTurnedRound() throws {
         let path = try makePath("M0 0H30V30H0Z M5 5H25V25H5Z M10 10H20V20H10Z")
-        let result = path.nonZeroReorientation()
+        let result = path.reorientation(rule: .evenodd)
         #expect(result.reversedSubpaths == [5..<10])
         #expect(Array(result.path.segments[0..<5]) == Array(path.segments[0..<5]))
         #expect(Array(result.path.segments[10...]) == Array(path.segments[10...]))
     }
 
-    // the outline encloses subpaths already nested in others, so they move inside it
-    @Test func holesAreTurnedRoundWhenTheOutlineComesLast() throws {
-        let path = try makePath(Self.nestedPaths.last!)
-        #expect(path.nonZeroReorientation().reversedSubpaths == [10..<15, 15..<20])
+    @Test func overlappingSquaresAreRedrawn() throws {
+        let result = try makePath(Self.crossingPaths[1]).reorientation(rule: .evenodd)
+        #expect(result.isNormalized)
+        #expect(result.reversedSubpaths.isEmpty)
     }
 
     @Test func nonZeroPathsAreUnchanged() throws {
         let path = try makePath("M0 0H30V30H0Z M5 5H25V25H5Z")
         #expect(SFSymbolRenderer.makeSymbolFill(path, rule: .nonzero, ctm: .identity) == path)
+        let result = path.reorientation(rule: .nonzero)
+        #expect(result.path == path)
+        #expect(result.reversedSubpaths.isEmpty)
     }
 
-    // the order subpaths are drawn in is kept, so the weights of a symbol still match
-    @Test func subpathsKeepTheirOrder() throws {
-        let path = try makePath(Self.nestedPaths.last!)
-        let result = path.makeNonZero()
-        #expect(result.segments.subpathRanges.map(\.range) == path.segments.subpathRanges.map(\.range))
-        #expect(result.segments.first == path.segments.first)
+    // through the whole export: the ring's hole stays empty under the nonzero rule
+    @Test func exportedEvenOddRingKeepsItsHole() throws {
+        let svg = try DOM.SVG.parse(
+            xml: #"""
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+                <path fill-rule="evenodd" d="M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20Z M12 6a6 6 0 1 0 0 12a6 6 0 1 0 0-12Z"/>
+                </svg>
+                """#
+        )
+        let paths = try #require(SFSymbolRenderer.getPaths(for: svg))
+        let path = try #require(paths.first).path
+        let bounds = path.bounds
+        // the middle of the hole, and halfway across the ring
+        let points = [
+            LayerTree.Point(bounds.midX, bounds.midY),
+            LayerTree.Point(bounds.minX + bounds.width * 0.1, bounds.midY),
+        ]
+        #expect(paths.count == 1)
+        #expect(path.contains(points, rule: .nonzero) == [false, true])
+    }
+
+    /// A ring holding a dot at three weights: at the heaviest the hole closes up to a line ending on its start, so
+    /// the dot sits on the fill. Turned one at a time, the dot is reversed there and the hole at the other weights.
+    static let weights = [
+        "M0 0H40V40H0Z M8 8H32V32H8Z M16 16H24V24H16Z",
+        "M0 0H40V40H0Z M4 4H36V36H4Z M16 16H24V24H16Z",
+        "M0 0H40V40H0Z M8 6H32V6H8Z M16 16H24V24H16Z",
+    ]
+
+    @Test func weightsTurnedOneAtATimeDiffer() throws {
+        let reversed = try Self.weights.map { try makePath($0).reorientation(rule: .evenodd).reversedSubpaths }
+        #expect(reversed == [[5..<10], [5..<10], [10..<15]])
+    }
+
+    @Test func weightsAreTurnedTogether() throws {
+        let weights = try Self.weights.map(makePath)
+        let result = LayerTree.Path.reorientation(of: weights, rule: .evenodd)
+        #expect(result.isMatched)
+        #expect(result.isNormalized == [false, false, false])
+
+        for (original, path) in zip(weights, result.paths) {
+            try expectSameFill(original, path)
+        }
+        // the hole and the dot turned round at every weight, the outline kept
+        for (original, path) in zip(weights, result.paths) {
+            #expect(Array(path.segments[0..<5]) == Array(original.segments[0..<5]))
+            #expect(Array(path.segments[5...]) != Array(original.segments[5...]))
+        }
+        #expect(Set(result.paths.map { $0.segments.map(\.commandType) }).count == 1)
+        // the closed-up hole runs back along itself, so it reads the same turned round
+        #expect(zip(weights, result.paths).map(turnedSubpaths) == [[1, 2], [1, 2], [2]])
+    }
+
+    @Test func exportedWeightsStillInterpolate() throws {
+        let svgs = try Self.weights.map { data in
+            try DOM.SVG.parse(
+                xml: """
+                    <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40">
+                    <path fill-rule="evenodd" d="\(data)"/>
+                    </svg>
+                    """
+            )
+        }
+        let variants = SFSymbolRenderer.getVariantPaths(regular: svgs[0], ultralight: svgs[1], black: svgs[2])
+        let paths = try [variants.regular, variants.ultralight, variants.black].map { try #require($0) }
+        #expect(paths.map(\.count) == [1, 1, 1])
+        #expect(SFSymbolRenderer.isInterpolatable(paths, normalizes: false))
+        // the same subpaths turned at every weight, so their points still pair up; the closed-up hole runs back
+        // along itself, so it reads the same turned round
+        let turned = try zip(Self.weights, paths).map { try turnedSubpaths(makePath($0), $1[0].path) }
+        #expect(turned == [[1, 2], [1, 2], [2]])
+        for (data, path) in zip(Self.weights, paths) {
+            try expectSameFill(makePath(data), path[0].path)
+        }
+    }
+
+    private func expectSameFill(_ data: String) throws {
+        let original = try makePath(data)
+        try expectSameFill(original, SFSymbolRenderer.makeSymbolFill(original, rule: .evenodd, ctm: .identity))
+    }
+
+    private func expectSameFill(_ original: LayerTree.Path, _ result: LayerTree.Path) throws {
+        let points = grid(around: original.bounds)
+        let evenOdd = original.contains(points, rule: .evenodd)
+        let nonZero = result.contains(points, rule: .nonzero)
+        let wrong = zip(evenOdd, nonZero).count { $0 != $1 }
+        #expect(wrong == 0, "\(wrong) of \(points.count) points filled differently")
+    }
+
+    /// Which subpaths of `result` differ from those of `original`, by position.
+    private func turnedSubpaths(_ original: LayerTree.Path, _ result: LayerTree.Path) -> [Int] {
+        let before = original.pathSegments
+        let after = result.pathSegments
+        let pairs = zip(PathOperations.subpathRanges(before), PathOperations.subpathRanges(after))
+        return pairs.enumerated().compactMap { k, pair in
+            Array(before[pair.0.range]) == Array(after[pair.1.range]) ? nil : k
+        }
     }
 
     private func makePath(_ data: String) throws -> LayerTree.Path {
@@ -153,6 +249,22 @@ struct RendererSFSymbolEvenOddTests {
                     bounds.minY - 1 + height * (LayerTree.Float(j) + 0.61) / LayerTree.Float(count)
                 )
             }
+        }
+    }
+}
+private extension PathSegment {
+    var isCurve: Bool {
+        if case .cubic = self { true } else { false }
+    }
+}
+
+private extension LayerTree.Path.Segment {
+    var commandType: String {
+        switch self {
+        case .move: "M"
+        case .line: "L"
+        case .cubic: "C"
+        case .close: "Z"
         }
     }
 }

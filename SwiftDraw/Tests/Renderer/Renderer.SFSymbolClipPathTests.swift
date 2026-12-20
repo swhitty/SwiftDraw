@@ -34,7 +34,6 @@ import SwiftDrawDOM
 import Testing
 @testable import SwiftDraw
 
-#if canImport(CoreGraphics)
 struct RendererSFSymbolClipPathTests {
 
     // MARK: - Issue #37 reproduction
@@ -199,7 +198,6 @@ struct RendererSFSymbolClipPathTests {
         return nil
     }
 }
-#endif
 
 private extension DOM.SVG {
     static func parse(_ text: String, filename: String = #filePath) throws -> DOM.SVG {

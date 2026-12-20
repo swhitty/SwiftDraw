@@ -306,26 +306,6 @@ extension LayerTree.Builder {
         )
     }
 
-    static func makeArc(
-        from point: LayerTree.Point,
-        to destination: LayerTree.Point,
-        large: Bool,
-        sweep: Bool,
-        rx: LayerTree.Float,
-        ry: LayerTree.Float,
-        rotation: LayerTree.Float
-    ) -> [Path.Segment] {
-        makeCubic(
-            from: point,
-            to: destination,
-            large: large,
-            sweep: sweep,
-            rx: rx,
-            ry: ry,
-            rotation: rotation
-        ).map(LayerTree.Path.Segment.cubic)
-    }
-
     static func createClose(from segment: DOM.Path.Segment) -> Path.Segment? {
         guard case .close = segment else { return nil }
         return .close
