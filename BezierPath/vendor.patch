@@ -322,6 +322,17 @@
                  switch segment {
                  case .line: lines += 1
                  case .curve: cubics += 1
+--- a/Tests/ContinuousCornerTests.swift
++++ b/Tests/ContinuousCornerTests.swift
+@@ -170,6 +170,8 @@
+ 
+     @Test
+     func matchesSwiftUIForOneRadius() {
++        // SwiftUI's continuous corners changed in the 2026 releases; earlier ones differ at large radii
++        guard #available(macOS 27, iOS 27, tvOS 27, watchOS 27, visionOS 27, *) else { return }
+         for rect in Self.rects {
+             let ours = Rect(rect)
+             for radius in [0.5, 2, 5, 20, 30, 33, 40, 45, 50, 75, 200] {
 --- a/Tests/CurveOperationsTests.swift
 +++ b/Tests/CurveOperationsTests.swift
 @@ -391,43 +391,8 @@

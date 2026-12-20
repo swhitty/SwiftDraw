@@ -170,6 +170,8 @@ struct ContinuousCornerTests {
 
     @Test
     func matchesSwiftUIForOneRadius() {
+        // SwiftUI's continuous corners changed in the 2026 releases; earlier ones differ at large radii
+        guard #available(macOS 27, iOS 27, tvOS 27, watchOS 27, visionOS 27, *) else { return }
         for rect in Self.rects {
             let ours = Rect(rect)
             for radius in [0.5, 2, 5, 20, 30, 33, 40, 45, 50, 75, 200] {

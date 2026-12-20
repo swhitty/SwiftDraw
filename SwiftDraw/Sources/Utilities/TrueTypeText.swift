@@ -31,6 +31,7 @@
 
 #if !canImport(CoreText)
 import Foundation
+import SwiftDrawBezierPath
 import SwiftDrawDOM
 import SwiftDrawWOFF
 #if !canImport(Darwin)

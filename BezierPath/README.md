@@ -45,6 +45,8 @@ They keep upstream's headers and differ from upstream only in that:
   - Tests of what isn't copied (`InlineArray`'s conformance, dashing, trimming, rounding corners and `PathProjector`)
     are removed. `IntersectionTests` guards its BezierKit checks as above, and `StrokeTests` and `WindingTests` guard
     their CoreGraphics checks with `canImport(CoreGraphics)`, so the tests also run on Linux, Windows and Android.
+  - `ContinuousCornerTests` compares its corners with SwiftUI's only on the 2026 releases, which upstream matches:
+    earlier releases draw large continuous corners differently.
 
 To change the patch, edit the copies, then write it again:
 
