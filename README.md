@@ -136,7 +136,7 @@ let image = NSImage(svgNamed: "sample.svg")
 
 ### Fonts
 
-`SVGFonts` maps the font families an SVG asks for to other fonts, without registering anything with the system. Each family maps to targets tried in order: another family, or font files and data.
+Fonts embedded in an SVG with `@font-face` are decoded and rendered. Fonts referenced by name (`font-family="Futura"`) or generic family (`monospace`) use installed fonts, and `SVGFonts` can map them to other fonts without registering anything with the system. Each family maps to targets tried in order: another family, or font files and data.
 
 ```swift
 SVGFonts.default = SVGFonts([
@@ -147,7 +147,7 @@ SVGFonts.default = SVGFonts([
 ])
 ```
 
-The SVG's own `@font-face` rules win over a mapping. Set `SVGFonts.default` once at launch, or pass `fonts:` to `SVG`, `SVGView` or `AsyncSVGView` for one SVG. On Linux, Windows and Android, WOFF and WOFF2 fonts are skipped.
+Embedded fonts win over a mapping. Set `SVGFonts.default` once at launch, or pass `fonts:` to `SVG`, `SVGView` or `AsyncSVGView` for one SVG. On Linux, Windows and Android, WOFF and WOFF2 fonts are skipped.
 
 ### Diagnostics
 
