@@ -427,7 +427,7 @@ struct CGProvider: RendererTypeProvider {
             return nil
         }
         let faces = matches.compactMap {
-            descriptor -> (descriptor: CTFontDescriptor, weight: Int, isItalic: Bool, width: CGFloat)? in
+            descriptor -> (descriptor: CTFontDescriptor, weight: Int, isItalic: Bool, width: Double)? in
             guard CTFontDescriptorCopyAttribute(descriptor, kCTFontFamilyNameAttribute) as? String == family,
                 let traits = CTFontDescriptorCopyAttribute(descriptor, kCTFontTraitsAttribute) as? [CFString: Any]
             else {
