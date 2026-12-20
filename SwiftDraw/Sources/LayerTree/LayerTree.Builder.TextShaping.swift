@@ -190,12 +190,13 @@ extension LayerTree.Builder {
         return runs
     }
     #else
+    /// Shapes `text` crudely from TrueType fonts, one glyph per character: see `TrueTypeText`
     static func makeShapedText(
         _ text: String,
         with attributes: LayerTree.TextAttributes,
         ligatures: Bool = true
     ) -> [ShapedRun] {
-        []
+        TrueTypeText.makeShapedText(text, with: attributes)
     }
     #endif
 }

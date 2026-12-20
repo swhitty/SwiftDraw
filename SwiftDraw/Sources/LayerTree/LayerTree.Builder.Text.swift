@@ -788,8 +788,9 @@ extension LayerTree.Builder {
         return (int16(16) / unitsPerEm * fontSize, int16(24) / unitsPerEm * fontSize)
     }
     #else
+    /// The advance width of `text` from TrueType fonts, one glyph per character: see `TrueTypeText`
     static func makeAdvance(for text: String, with attributes: LayerTree.TextAttributes) -> LayerTree.Float {
-        0
+        makeShapedText(text, with: attributes).reduce(0) { $0 + $1.glyphs.reduce(0) { $0 + $1.advance } }
     }
 
     static func makeBaselineOffset(
