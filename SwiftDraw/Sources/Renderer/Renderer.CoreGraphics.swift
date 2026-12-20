@@ -29,6 +29,8 @@
 //  3. This notice may not be removed or altered from any source distribution.
 //
 
+import SwiftDrawBezierPath
+
 #if canImport(CoreGraphics)
 import Foundation
 import CoreText
@@ -216,24 +218,7 @@ struct CGProvider: RendererTypeProvider {
     }
 
     private func createPath(from path: LayerTree.Path) -> CGPath {
-        let cgPath = CGMutablePath()
-        for s in path.segments {
-            switch s {
-            case .move(let p):
-                cgPath.move(to: createPoint(from: p))
-            case .line(let p):
-                cgPath.addLine(to: createPoint(from: p))
-            case .cubic(let p, let cp1, let cp2):
-                cgPath.addCurve(
-                    to: createPoint(from: p),
-                    control1: createPoint(from: cp1),
-                    control2: createPoint(from: cp2)
-                )
-            case .close:
-                cgPath.closeSubpath()
-            }
-        }
-        return cgPath
+        path.path.cgPath
     }
 
     func createPath(from subPaths: [CGPath]) -> CGPath {

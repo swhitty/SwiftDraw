@@ -91,20 +91,18 @@ struct RendererSFSymbolEvenOddTests {
         let result = original.reorientation(rule: .evenodd)
         #expect(!result.isNormalized)
 
-        let input = original.pathSegments
-        let output = result.path.pathSegments
-        let inputSubpaths = PathOperations.subpathRanges(input)
-        let outputSubpaths = PathOperations.subpathRanges(output)
+        let inputSubpaths = subpaths(of: original)
+        let outputSubpaths = subpaths(of: result.path)
         try #require(inputSubpaths.count == outputSubpaths.count)
 
         for (before, after) in zip(inputSubpaths, outputSubpaths) {
-            let drawn = Array(input[before.range])
-            let redrawn = Array(output[after.range])
+            let drawn = before.segments
+            let redrawn = after.segments
             if result.reversedSubpaths.contains(before.range) {
                 // the same curves the other way round; the line a close drew may now be drawn
                 #expect(redrawn.count(where: \.isCurve) == drawn.count(where: \.isCurve))
-                let area = PathOperations.signedArea(of: [.move(to: before.start)] + drawn)
-                let reversedArea = PathOperations.signedArea(of: [.move(to: after.start)] + redrawn)
+                let area = LayerTree.Path(drawn).path.signedArea
+                let reversedArea = LayerTree.Path(redrawn).path.signedArea
                 #expect(reversedArea.isApproximately(-area, tolerance: 1e-6 * max(1, abs(area))))
                 #expect(area != 0)
             } else {
@@ -226,11 +224,24 @@ struct RendererSFSymbolEvenOddTests {
 
     /// Which subpaths of `result` differ from those of `original`, by position.
     private func turnedSubpaths(_ original: LayerTree.Path, _ result: LayerTree.Path) -> [Int] {
-        let before = original.pathSegments
-        let after = result.pathSegments
-        let pairs = zip(PathOperations.subpathRanges(before), PathOperations.subpathRanges(after))
+        let pairs = zip(subpaths(of: original), subpaths(of: result))
         return pairs.enumerated().compactMap { k, pair in
-            Array(before[pair.0.range]) == Array(after[pair.1.range]) ? nil : k
+            pair.0.segments == pair.1.segments ? nil : k
+        }
+    }
+
+    /// Where each subpath lies, as `BezierPath.subpathIndex` splits them, and its segments after a move to its start.
+    private func subpaths(
+        of path: LayerTree.Path
+    ) -> [(range: Range<Int>, segments: [LayerTree.Path.Segment])] {
+        let segments = path.segments
+        var start = LayerTree.Point.zero
+        return path.path.subpathIndex.map { subpath in
+            let range = subpath.segments
+            if case let .move(to: p) = segments[range.lowerBound] {
+                start = p
+            }
+            return (range, [.move(to: start)] + segments[range])
         }
     }
 
@@ -252,9 +263,9 @@ struct RendererSFSymbolEvenOddTests {
         }
     }
 }
-private extension PathSegment {
+private extension LayerTree.Path.Segment {
     var isCurve: Bool {
-        if case .cubic = self { true } else { false }
+        if case .curve = self { true } else { false }
     }
 }
 
@@ -263,7 +274,8 @@ private extension LayerTree.Path.Segment {
         switch self {
         case .move: "M"
         case .line: "L"
-        case .cubic: "C"
+        case .quadCurve: "Q"
+        case .curve: "C"
         case .close: "Z"
         }
     }

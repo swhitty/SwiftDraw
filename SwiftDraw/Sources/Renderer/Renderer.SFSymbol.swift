@@ -29,6 +29,7 @@
 //  3. This notice may not be removed or altered from any source distribution.
 //
 
+import SwiftDrawBezierPath
 import SwiftDrawDOM
 public import Foundation
 
@@ -766,7 +767,9 @@ extension SFSymbolRenderer {
                 return .move(x: p.x, y: p.y, space: .absolute)
             case let .line(to: p):
                 return .line(x: p.x, y: p.y, space: .absolute)
-            case let .cubic(to: p, control1: cp1, control2: cp2):
+            case let .quadCurve(to: p, control: cp):
+                return .quadratic(x1: cp.x, y1: cp.y, x: p.x, y: p.y, space: .absolute)
+            case let .curve(to: p, control1: cp1, control2: cp2):
                 return .cubic(x1: cp1.x, y1: cp1.y, x2: cp2.x, y2: cp2.y, x: p.x, y: p.y, space: .absolute)
             case .close:
                 return .close

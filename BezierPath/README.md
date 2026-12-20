@@ -61,15 +61,10 @@ them unchanged. Each favours clarity over speed:
   `MutableSpan` themselves are available everywhere.
 - `FixedArray`, an `Array` of a fixed count.
 
-`PathOperations.swift` is SwiftDraw's own facade, with `BezierPath` behind every operation:
+`SignedArea.swift` is SwiftDraw's own too: the area a path encloses, by which way it winds, which needs the curves'
+internal area formula.
 
-- `strokeOutline(of:style:accuracy:)`, `normalized(_:fillRule:)`, `union`, `intersection` and `contains`.
-- `arc(from:to:radii:rotation:largeArc:sweep:)` draws SVG's `A` command: one cubic per quarter turn (within 1%),
-  ending exactly on the end point, with a line for a zero radius.
-- `signedArea(of:)` gives the area a path encloses, by which way it winds.
-- `reorientation(of:fillRule:)` turns an even-odd path into a nonzero one by reversing subpaths, and redraws the
-  outline only where subpaths cross in a way reversing can't fix.
-- `reorientation(ofWeights:fillRule:)` does the same for the weights of one symbol together, so the same subpaths are
-  reversed at every weight and they still interpolate.
-
-SwiftDraw converts `LayerTree.Path` to and from its `PathSegment`s in `LayerTree.Path+PathOperations.swift`.
+`LayerTree.Path` holds a `BezierPath`, and `LayerTree.Path+PathOperations.swift` calls it directly for stroke outlines,
+boolean operations, hit testing and reorientation, tidying what they return: quadratic curves are raised to cubics, and
+the near-zero lines and slivers they leave behind are dropped. CoreGraphics paths convert through upstream's
+`BezierPath+CoreGraphics.swift`.

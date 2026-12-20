@@ -29,6 +29,7 @@
 //  3. This notice may not be removed or altered from any source distribution.
 //
 
+import SwiftDrawBezierPath
 @testable import SwiftDraw
 import Testing
 
@@ -124,6 +125,6 @@ struct LayerTreeBuilderPathArcTests {
 
 private extension LayerTree.Path.Segment {
     var isCubic: Bool {
-        if case .cubic = self { true } else { false }
+        if case .curve = self { true } else { false }
     }
 }

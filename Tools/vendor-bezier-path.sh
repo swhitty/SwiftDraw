@@ -15,7 +15,7 @@
 #   4. formatted with SwiftDraw's .swift-format;
 #   5. patched with BezierPath/vendor.patch.
 #
-# PathOperations*.swift and Compatibility/ are SwiftDraw's own and are left alone. To change the patch, edit the
+# SignedArea.swift and Compatibility/ are SwiftDraw's own and are left alone. To change the patch, edit the
 # vendored files, then write the new patch against a fresh copy:
 #
 #   Tools/vendor-bezier-path.sh <swift-bezier-path checkout> <revision> --diff > BezierPath/vendor.patch

@@ -27,6 +27,7 @@
 //
 
 import SwiftDrawDOM
+import SwiftDrawBezierPath
 import Testing
 @testable import SwiftDraw
 
@@ -54,7 +55,7 @@ struct LayerTreePathTests {
         path.segments.append(line(200, 200))
         #expect(path.location == Point(200, 200))
 
-        path.segments.append(.cubic(to: Point(300, 300), control1: Point(200, 200), control2: Point(250, 250)))
+        path.segments.append(.curve(to: Point(300, 300), control1: Point(200, 200), control2: Point(250, 250)))
         #expect(path.location == Point(300, 300))
 
         path.segments.append(.close)
@@ -208,7 +209,7 @@ struct LayerTreePathTests {
             y: 50,
             space: .absolute
         )
-        var c = LayerTree.Builder.createQuadratic(from: quad, last: Point(0, 50))
+        var c = elevated(LayerTree.Builder.createQuadratic(from: quad, last: Point(0, 50)), from: Point(0, 50))
 
         #expect(c == cubic(300, 50, 100, 16.66666666666667, 200, 16.66666666666667))
 
@@ -219,7 +220,7 @@ struct LayerTreePathTests {
             y: 0,
             space: .relative
         )
-        c = LayerTree.Builder.createQuadratic(from: quad, last: Point(0, 50))
+        c = elevated(LayerTree.Builder.createQuadratic(from: quad, last: Point(0, 50)), from: Point(0, 50))
         #expect(c == cubic(300, 50, 100, 16.66666666666667, 200, 16.66666666666667))
     }
 
@@ -234,7 +235,7 @@ struct LayerTreePathTests {
             y: 50,
             space: .absolute
         )
-        var c = LayerTree.Builder.createQuadratic(from: quad, last: Point(0, 50))
+        var c = elevated(LayerTree.Builder.createQuadratic(from: quad, last: Point(0, 50)), from: Point(0, 50))
 
         #expect(c == cubic(300, 50, 66.66666666666666, 16.66666666666667, 166.66666666666669, 16.66666666666667))
 
@@ -246,7 +247,7 @@ struct LayerTreePathTests {
             y: 50,
             space: .absolute
         )
-        c = LayerTree.Builder.createQuadratic(from: quad, last: Point(0, 50))
+        c = elevated(LayerTree.Builder.createQuadratic(from: quad, last: Point(0, 50)), from: Point(0, 50))
         #expect(c == cubic(300, 50, 133.33333333333331, 16.66666666666667, 233.33333333333334, 16.66666666666667))
     }
 
@@ -255,7 +256,10 @@ struct LayerTreePathTests {
         var quad: DOM.Path.Segment
         quad = .quadraticSmooth(x: 100, y: 50, space: .absolute)
 
-        let c = LayerTree.Builder.createQuadraticSmooth(from: quad, last: Point(0, 50), previous: Point(-50, 0))
+        let c = elevated(
+            LayerTree.Builder.createQuadraticSmooth(from: quad, last: Point(0, 50), previous: Point(-50, 0)),
+            from: Point(0, 50)
+        )
         // the reflected quadratic control point (50, 100) converted to cubic control points
         #expect(c == cubic(100, 50, 33.33333333333333, 83.33333333333333, 66.66666666666667, 83.33333333333333))
     }
@@ -270,14 +274,8 @@ struct LayerTreePathTests {
         let domSegment = DOM.Path.Segment.quadraticSmooth(x: 10.0, y: 10.0, space: .relative)
         let segment = LayerTree.Builder.makeSegment(from: domSegment, last: .init(10, 10), previous: nil)
 
-        #expect(
-            segment
-                == .cubic(
-                    to: .init(20.0, 20.0),
-                    control1: .init(10, 10),
-                    control2: .init(13.333333333333334, 13.333333333333334)
-                )
-        )
+        // with no quadratic before it, the control point is the current point
+        #expect(segment == .quadCurve(to: .init(20.0, 20.0), control: .init(10, 10)))
     }
 
     @Test
@@ -285,7 +283,7 @@ struct LayerTreePathTests {
         let domSegment = DOM.Path.Segment.cubicSmooth(x2: 10, y2: 10, x: 10, y: 10, space: .relative)
         let segment = LayerTree.Builder.makeSegment(from: domSegment, last: .init(10, 10), previous: nil)
 
-        #expect(segment == .cubic(to: .init(20.0, 20.0), control1: .init(10, 10), control2: .init(20.0, 20.0)))
+        #expect(segment == .curve(to: .init(20.0, 20.0), control1: .init(10, 10), control2: .init(20.0, 20.0)))
     }
 
     @Test
@@ -304,7 +302,7 @@ struct LayerTreePathTests {
             .close,
         ]
 
-        #expect(segments.direction == .clockwise)
+        #expect(Path(segments).direction == .clockwise)
     }
 
     @Test
@@ -317,7 +315,16 @@ struct LayerTreePathTests {
             .close,
         ]
 
-        #expect(segments.direction == .anticlockwise)
+        #expect(Path(segments).direction == .anticlockwise)
+    }
+
+    /// The cubic a quadratic segment from `start` is drawn as.
+    private func elevated(_ segment: Path.Segment?, from start: Point) -> Path.Segment? {
+        guard let segment else { return nil }
+        var path = BezierPath()
+        path.move(to: start)
+        path.append(segment)
+        return Array(copying: path.elevatingQuadCurves().segments).last
     }
 
     // helpers to create Segments without labels
@@ -338,6 +345,6 @@ struct LayerTreePathTests {
         _ x2: Float,
         _ y2: Float
     ) -> Path.Segment {
-        .cubic(to: Point(x, y), control1: Point(x1, y1), control2: Point(x2, y2))
+        .curve(to: Point(x, y), control1: Point(x1, y1), control2: Point(x2, y2))
     }
 }

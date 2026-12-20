@@ -29,6 +29,8 @@
 //  3. This notice may not be removed or altered from any source distribution.
 //
 
+import SwiftDrawBezierPath
+
 extension LayerTree {
 
     enum Shape: Hashable {
@@ -132,7 +134,7 @@ extension LayerTree.Path {
     static func makePolygon(between points: [LayerTree.Point]) -> LayerTree.Path {
         let path = makeLine(between: points)
         if !path.segments.isEmpty {
-            path.segments.append(.close)
+            path.close()
         }
         return path
     }

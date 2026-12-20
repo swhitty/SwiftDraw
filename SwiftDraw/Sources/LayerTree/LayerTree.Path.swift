@@ -29,19 +29,32 @@
 //  3. This notice may not be removed or altered from any source distribution.
 //
 
-extension LayerTree {
-    final class Path: Hashable {
-        var segments: [Segment]
+import SwiftDrawBezierPath
 
-        init(_ segments: [Segment] = []) {
-            self.segments = segments
+extension LayerTree {
+
+    /// A path, held as a `BezierPath` so the path operations work on it directly.
+    final class Path: Hashable {
+        typealias Segment = BezierPath.Segment
+
+        var path: BezierPath
+
+        init(_ path: consuming BezierPath) {
+            self.path = path
         }
 
-        enum Segment: Hashable {
-            case move(to: Point)
-            case line(to: Point)
-            case cubic(to: Point, control1: Point, control2: Point)
-            case close
+        init(_ segments: [Segment] = []) {
+            self.path = BezierPath(segments: segments)
+        }
+
+        /// The segments, copied into an array.
+        var segments: [Segment] {
+            get { Self.segments(of: path) }
+            set { path = BezierPath(segments: newValue) }
+        }
+
+        var isEmpty: Bool {
+            path.isEmpty
         }
 
         enum Direction {
@@ -59,11 +72,11 @@ extension LayerTree {
         }
 
         func move(to point: LayerTree.Point) {
-            segments.append(.move(to: point))
+            path.move(to: point)
         }
 
         func line(to point: LayerTree.Point) {
-            segments.append(.line(to: point))
+            path.line(to: point)
         }
 
         func curve(
@@ -71,19 +84,33 @@ extension LayerTree {
             control1: LayerTree.Point,
             control2: LayerTree.Point
         ) {
-            segments.append(.cubic(to: point, control1: control1, control2: control2))
+            path.curve(to: point, control1: control1, control2: control2)
         }
 
         func close() {
-            segments.append(.close)
+            path.close()
         }
 
         func hash(into hasher: inout Hasher) {
-            hasher.combine(segments)
+            Self.hash(path, into: &hasher)
+        }
+
+        // A class's stored path can only be borrowed for the length of a call, so its segments are read in these.
+
+        static func segments(of path: borrowing BezierPath) -> [Segment] {
+            Array(copying: path.segments)
+        }
+
+        static func hash(_ path: borrowing BezierPath, into hasher: inout Hasher) {
+            let span = path.segments
+            hasher.combine(span.count)
+            for i in span.indices {
+                span[i].hash(into: &hasher)
+            }
         }
 
         static func == (lhs: LayerTree.Path, rhs: LayerTree.Path) -> Bool {
-            return lhs.segments == rhs.segments
+            lhs.path == rhs.path
         }
     }
 }
@@ -91,21 +118,34 @@ extension LayerTree {
 extension LayerTree.Path {
 
     var bounds: LayerTree.Rect {
-        var finder = BoundsFinder()
-        return finder.makeBounds(for: segments)
-    }
-
-    var endpoints: (start: LayerTree.Point, end: LayerTree.Point) {
-        var finder = BoundsFinder()
-        return finder.makeEndpoints(for: segments)
+        let bounds = path.bounds
+        return LayerTree.Rect(
+            x: bounds.min.x,
+            y: bounds.min.y,
+            width: bounds.max.x - bounds.min.x,
+            height: bounds.max.y - bounds.min.y
+        )
     }
 
     var location: LayerTree.Point? {
-        guard let location = segments.last?.location else {
-            return segments.last(where: \.isMove)?.location
-        }
+        Self.location(of: path)
+    }
 
-        return location
+    /// The end of the last segment, or after a close the start of its subpath.
+    static func location(of path: borrowing BezierPath) -> LayerTree.Point? {
+        let span = path.segments
+        guard span.count > 0 else { return nil }
+        if let location = span[span.count - 1].location {
+            return location
+        }
+        var i = span.count - 2
+        while i >= 0 {
+            if case let .move(to: p) = span[i] {
+                return p
+            }
+            i -= 1
+        }
+        return nil
     }
 }
 
@@ -129,8 +169,31 @@ extension LayerTree.Path.Segment {
         switch self {
         case .move(to: let p): return p
         case .line(let p): return p
-        case .cubic(let p, _, _): return p
+        case .quadCurve(let p, _): return p
+        case .curve(let p, _, _): return p
         case .close: return nil
+        }
+    }
+
+    func hash(into hasher: inout Hasher) {
+        switch self {
+        case let .move(to: p):
+            hasher.combine(0)
+            hasher.combine(p)
+        case let .line(to: p):
+            hasher.combine(1)
+            hasher.combine(p)
+        case let .quadCurve(to: p, control: c):
+            hasher.combine(2)
+            hasher.combine(p)
+            hasher.combine(c)
+        case let .curve(to: p, control1: c1, control2: c2):
+            hasher.combine(3)
+            hasher.combine(p)
+            hasher.combine(c1)
+            hasher.combine(c2)
+        case .close:
+            hasher.combine(4)
         }
     }
 }
@@ -138,29 +201,14 @@ extension LayerTree.Path.Segment {
 extension LayerTree.Path {
 
     func applying(matrix: LayerTree.Transform.Matrix) -> LayerTree.Path {
-        LayerTree.Path(
-            segments.map { $0.applying(matrix: matrix) }
-        )
+        LayerTree.Path(path.applying(AffineTransform(matrix)))
     }
 }
 
-extension LayerTree.Path.Segment {
+extension AffineTransform {
 
-    func applying(matrix: LayerTree.Transform.Matrix) -> Self {
-        switch self {
-        case .move(let point):
-            return .move(to: matrix.transform(point: point))
-        case .line(let point):
-            return .line(to: matrix.transform(point: point))
-        case .cubic(let p, let cp1, let cp2):
-            return .cubic(
-                to: matrix.transform(point: p),
-                control1: matrix.transform(point: cp1),
-                control2: matrix.transform(point: cp2)
-            )
-        case .close:
-            return .close
-        }
+    init(_ matrix: LayerTree.Transform.Matrix) {
+        self.init(a: matrix.a, b: matrix.b, c: matrix.c, d: matrix.d, tx: matrix.tx, ty: matrix.ty)
     }
 }
 

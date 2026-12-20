@@ -26,6 +26,7 @@
 //  3. This notice may not be removed or altered from any source distribution.
 //
 
+import SwiftDrawBezierPath
 @testable import SwiftDraw
 @testable import SwiftDrawDOM
 import Foundation
@@ -46,7 +47,7 @@ struct LayerTreePathMeasureTests {
     }
 
     @Test
-    func moveDoesNotAddLength() {
+    func moveDoesNotAddLength() throws {
         let measure = LayerTree.Path.Measure(
             path(
                 .move(to: Point(0, 0)),
@@ -57,7 +58,9 @@ struct LayerTreePathMeasureTests {
         )
         #expect(measure.length == 90)
         #expect(measure.position(at: 10)?.point == Point(10, 0))
-        #expect(measure.position(at: 10.5)?.point == Point(100, 99.5))
+        let point = try #require(measure.position(at: 10.5)?.point)
+        #expect(point.x == 100)
+        #expect(point.y.isApproximately(99.5, tolerance: 1e-9))
     }
 
     @Test
@@ -119,7 +122,7 @@ struct LayerTreePathMeasureTests {
         let measure = LayerTree.Path.Measure(
             path(
                 .move(to: Point(0, 0)),
-                .cubic(to: Point(100, 100), control1: Point(55, 0), control2: Point(100, 45))
+                .curve(to: Point(100, 100), control1: Point(55, 0), control2: Point(100, 45))
             )
         )
         let start = try #require(measure.position(at: 0.01))

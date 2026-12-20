@@ -29,6 +29,7 @@
 //  3. This notice may not be removed or altered from any source distribution.
 //
 
+import SwiftDrawBezierPath
 import SwiftDrawDOM
 
 extension SFSymbolRenderer {
@@ -131,7 +132,8 @@ private extension LayerTree.Path {
                 switch $0 {
                 case .move: .move(to: center)
                 case .line: .line(to: center)
-                case .cubic: .cubic(to: center, control1: center, control2: center)
+                case .quadCurve: .quadCurve(to: center, control: center)
+                case .curve: .curve(to: center, control1: center, control2: center)
                 case .close: .close
                 }
             }
@@ -148,7 +150,9 @@ private extension LayerTree.Path {
                 switch segment {
                 case let .line(to: p):
                     points.append(.init((start.x + p.x) / 2, (start.y + p.y) / 2))
-                case let .cubic(to: p, control1: c1, control2: c2):
+                case let .quadCurve(to: p, control: c):
+                    points.append(.init((start.x + 2 * c.x + p.x) / 4, (start.y + 2 * c.y + p.y) / 4))
+                case let .curve(to: p, control1: c1, control2: c2):
                     points.append(
                         .init(
                             (start.x + 3 * c1.x + 3 * c2.x + p.x) / 8,

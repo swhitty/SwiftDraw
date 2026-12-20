@@ -32,13 +32,14 @@
 #if canImport(CoreGraphics)
 import CoreGraphics
 import CoreText
+import SwiftDrawBezierPath
 import Testing
 @testable import SwiftDraw
 
 struct CGPathSegmentTests {
 
     @Test
-    func segmentsAreReadFromPath() {
+    func quadCurvesAreReadAsCubics() {
         let path = CGMutablePath()
         path.move(to: CGPoint(x: 0, y: 0))
         path.addLine(to: CGPoint(x: 0, y: 100))
@@ -53,12 +54,24 @@ struct CGPathSegmentTests {
         )
         path.closeSubpath()
 
+        // the cubic equal to the quadratic has its controls two thirds of the way from each end to the control
+        let control = LayerTree.Point(50, 50)
+        let quadStart = LayerTree.Point(0, 100)
+        let quadEnd = LayerTree.Point(100, 100)
         #expect(
-            path.segments() == [
-                .move(CGPoint(x: 0, y: 0)),
-                .line(CGPoint(x: 0, y: 100)),
-                .quad(CGPoint(x: 50, y: 50), CGPoint(x: 100, y: 100)),
-                .cubic(CGPoint(x: 100, y: 50), CGPoint(x: 200, y: 150), CGPoint(x: 200, y: 100)),
+            path.makePath().segments == [
+                .move(to: LayerTree.Point(0, 0)),
+                .line(to: quadStart),
+                .curve(
+                    to: quadEnd,
+                    control1: quadStart + (control - quadStart) * (2.0 / 3.0),
+                    control2: quadEnd + (control - quadEnd) * (2.0 / 3.0)
+                ),
+                .curve(
+                    to: LayerTree.Point(200, 100),
+                    control1: LayerTree.Point(100, 50),
+                    control2: LayerTree.Point(200, 150)
+                ),
                 .close,
             ]
         )
@@ -69,7 +82,7 @@ struct CGPathSegmentTests {
         let font = CTFontCreateWithName("Helvetica" as CFString, 10.0, nil)
         let path = try #require("_".toPath(font: font))
 
-        let segments = path.segments()
+        let segments = path.makePath().segments
         try #require(segments.count == 5)
         guard case .move = segments[0] else {
             Issue.record("expected move")

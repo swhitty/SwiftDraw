@@ -29,6 +29,7 @@
 //  3. This notice may not be removed or altered from any source distribution.
 //
 
+import SwiftDrawBezierPath
 @testable import SwiftDrawDOM
 @testable import SwiftDraw
 import Foundation

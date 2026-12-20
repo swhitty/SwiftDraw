@@ -31,6 +31,7 @@
 
 import SwiftDrawDOM
 import Foundation
+import SwiftDrawBezierPath
 
 // SVG 2 §11.6: markers on path, line, polyline and polygon
 
@@ -334,7 +335,7 @@ extension LayerTree.Builder {
                 subpathIndex = vertices.count - 1
                 hasSegments = false
                 previousDirection = nil
-            case .line, .cubic:
+            case .line, .quadCurve, .curve:
                 var start: LayerTree.Point?
                 var end: LayerTree.Point?
                 var point = current
@@ -362,7 +363,11 @@ extension LayerTree.Builder {
         case .line(let to):
             let direction = makeDirection(from: point, to: to)
             return (direction, direction)
-        case let .cubic(to, control1, control2):
+        case let .quadCurve(to, control):
+            let start = makeDirection(from: point, to: control) ?? makeDirection(from: point, to: to)
+            let end = makeDirection(from: control, to: to) ?? makeDirection(from: point, to: to)
+            return (start, end)
+        case let .curve(to, control1, control2):
             // the first control point distinct from the end point gives the tangent there
             let start =
                 makeDirection(from: point, to: control1)

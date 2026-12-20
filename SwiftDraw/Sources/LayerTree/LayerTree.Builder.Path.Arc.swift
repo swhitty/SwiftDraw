@@ -33,9 +33,9 @@ import SwiftDrawBezierPath
 
 extension LayerTree.Builder {
 
-    /// The segments SVG's `A` command draws from `point` to `destination`, as `PathOperations.arc` draws them: one
-    /// cubic per quarter turn, worked out in Double, the last ending exactly on `destination`. A zero radius draws
-    /// a line, and equal points draw nothing. `rotation` is in degrees.
+    /// The segments SVG's `A` command draws from `point` to `destination`, as `BezierPath.arc` draws them: one
+    /// cubic per quarter turn, the last ending exactly on `destination`. A zero radius draws a line, and equal
+    /// points draw nothing. `rotation` is in degrees.
     static func makeArc(
         from point: LayerTree.Point,
         to destination: LayerTree.Point,
@@ -45,14 +45,15 @@ extension LayerTree.Builder {
         ry: LayerTree.Float,
         rotation: LayerTree.Float
     ) -> [LayerTree.Path.Segment] {
-        PathOperations.arc(
-            from: PathPoint(point),
-            to: PathPoint(destination),
-            radii: PathPoint(Double(rx), Double(ry)),
-            rotation: Double(rotation) * .pi / 180,
+        var path = BezierPath(capacity: 8)
+        path.move(to: point)
+        path.arc(
+            to: destination,
+            radii: LayerTree.Point(rx, ry),
+            rotation: rotation * .pi / 180,
             largeArc: large,
             sweep: sweep
         )
-        .map(LayerTree.Path.Segment.init)
+        return Array(Array(copying: path.elevatingQuadCurves().segments).dropFirst())
     }
 }

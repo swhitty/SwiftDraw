@@ -41,21 +41,21 @@
 package struct UniqueArray<Element: ~Copyable>: ~Copyable {
 
     @usableFromInline
-    var base: UnsafeMutablePointer<Element>
+    package var base: UnsafeMutablePointer<Element>
 
     @usableFromInline
-    private(set) var count: Int
+    package private(set) var count: Int
 
     @usableFromInline
-    private(set) var capacity: Int
+    package private(set) var capacity: Int
 
     @inlinable
-    init() {
+    package init() {
         self.init(capacity: 0)
     }
 
     @inlinable
-    init(capacity: Int) {
+    package init(capacity: Int) {
         precondition(capacity >= 0, "negative capacity")
         unsafe self.base = UnsafeMutablePointer<Element>.allocate(capacity: capacity)
         self.count = 0
@@ -68,16 +68,16 @@ package struct UniqueArray<Element: ~Copyable>: ~Copyable {
     }
 
     @inlinable
-    var isEmpty: Bool { count == 0 }
+    package var isEmpty: Bool { count == 0 }
 
     @inlinable
-    var freeCapacity: Int { capacity - count }
+    package var freeCapacity: Int { capacity - count }
 
     @inlinable
-    var indices: Range<Int> { 0..<count }
+    package var indices: Range<Int> { 0..<count }
 
     @inlinable
-    subscript(index: Int) -> Element {
+    package subscript(index: Int) -> Element {
         _read {
             precondition(index >= 0 && index < count, "index out of range")
             yield unsafe base[index]
@@ -90,7 +90,7 @@ package struct UniqueArray<Element: ~Copyable>: ~Copyable {
 
     /// Makes room for at least `n` elements in all.
     @inlinable
-    mutating func reserveCapacity(_ n: Int) {
+    package mutating func reserveCapacity(_ n: Int) {
         guard n > capacity else { return }
         let grown = UnsafeMutablePointer<Element>.allocate(capacity: n)
         unsafe grown.moveInitialize(from: base, count: count)
@@ -100,7 +100,7 @@ package struct UniqueArray<Element: ~Copyable>: ~Copyable {
     }
 
     @inlinable
-    mutating func append(_ element: consuming Element) {
+    package mutating func append(_ element: consuming Element) {
         if count == capacity {
             reserveCapacity(Swift.max(count + 1, (3 * capacity + 1) / 2))
         }
@@ -110,21 +110,21 @@ package struct UniqueArray<Element: ~Copyable>: ~Copyable {
 
     @inlinable
     @discardableResult
-    mutating func removeLast() -> Element {
+    package mutating func removeLast() -> Element {
         precondition(count > 0, "removeLast from an empty array")
         count -= 1
         return unsafe (base + count).move()
     }
 
     @inlinable
-    mutating func removeLast(_ k: Int) {
+    package mutating func removeLast(_ k: Int) {
         precondition(k >= 0 && k <= count, "can't remove more elements than there are")
         count -= k
         unsafe (base + count).deinitialize(count: k)
     }
 
     @inlinable
-    mutating func removeAll(keepingCapacity: Bool = false) {
+    package mutating func removeAll(keepingCapacity: Bool = false) {
         unsafe base.deinitialize(count: count)
         count = 0
         if !keepingCapacity && capacity > 0 {
@@ -135,7 +135,7 @@ package struct UniqueArray<Element: ~Copyable>: ~Copyable {
     }
 
     @inlinable
-    var span: Span<Element> {
+    package var span: Span<Element> {
         @_lifetime(borrow self)
         borrowing get {
             unsafe _overrideLifetime(Span(_unsafeStart: base, count: count), borrowing: self)
@@ -143,7 +143,7 @@ package struct UniqueArray<Element: ~Copyable>: ~Copyable {
     }
 
     @inlinable
-    var mutableSpan: MutableSpan<Element> {
+    package var mutableSpan: MutableSpan<Element> {
         @_lifetime(&self)
         mutating get {
             unsafe _overrideLifetime(MutableSpan(_unsafeStart: base, count: count), mutating: &self)
@@ -156,7 +156,7 @@ extension UniqueArray: @unchecked Sendable where Element: Sendable & ~Copyable {
 extension UniqueArray where Element: Copyable {
 
     @inlinable
-    init(capacity: Int, copying elements: some Sequence<Element>) {
+    package init(capacity: Int, copying elements: some Sequence<Element>) {
         self.init(capacity: capacity)
         for element in elements {
             append(element)
@@ -164,18 +164,18 @@ extension UniqueArray where Element: Copyable {
     }
 
     @inlinable
-    init(copying elements: some Sequence<Element>) {
+    package init(copying elements: some Sequence<Element>) {
         self.init(capacity: elements.underestimatedCount, copying: elements)
     }
 
     @inlinable
-    init(copying span: Span<Element>) {
+    package init(copying span: Span<Element>) {
         self.init(capacity: span.count)
         append(copying: span)
     }
 
     @inlinable
-    mutating func append(copying span: Span<Element>) {
+    package mutating func append(copying span: Span<Element>) {
         reserveCapacity(count + span.count)
         for i in span.indices {
             append(span[i])
@@ -184,7 +184,7 @@ extension UniqueArray where Element: Copyable {
 
     /// An independent array with copies of the elements.
     @inlinable
-    func clone() -> UniqueArray<Element> {
+    package func clone() -> UniqueArray<Element> {
         var copy = UniqueArray(capacity: count)
         for i in indices {
             copy.append(self[i])
@@ -196,7 +196,7 @@ extension UniqueArray where Element: Copyable {
 extension UniqueArray where Element: Equatable {
 
     @inlinable
-    static func == (lhs: borrowing UniqueArray<Element>, rhs: borrowing UniqueArray<Element>) -> Bool {
+    package static func == (lhs: borrowing UniqueArray<Element>, rhs: borrowing UniqueArray<Element>) -> Bool {
         guard lhs.count == rhs.count else { return false }
         for i in lhs.indices where lhs[i] != rhs[i] {
             return false
