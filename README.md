@@ -136,58 +136,18 @@ let image = NSImage(svgNamed: "sample.svg")
 
 ### Fonts
 
-An SVG's text uses the fonts it embeds with `@font-face`, then installed fonts. `SVGFonts` maps the font families an SVG asks for to other fonts, without registering anything with the system. A family is a generic family (`serif`, `sans-serif`, `monospace`, `cursive`, `fantasy`) or a family name, and maps to targets tried in order:
+`SVGFonts` maps the font families an SVG asks for to other fonts, without registering anything with the system. Each family maps to targets tried in order: another family, or font files and data.
 
 ```swift
 SVGFonts.default = SVGFonts([
-    .sansSerif: [
-        .faces([
-            .resource("Inter-Regular.woff2"),
-            .resource("Inter-Bold.woff2"),
-            .resource("Inter-Italic.woff2")
-        ]),
-        .family("Helvetica")
-    ],
-    "Helvetica": [.file(interURL)],
-    .monospace: [.family("Menlo")],
-    .cursive: [.family(.serif)]
+    .monospace: [.family("Monaco")],
+    "Futura": [.family("SF Mono")],
+    .serif: [.resource("Custom.otf")],
+    .sansSerif: [.faces([.file(interRegularURL), .file(interBoldURL)])]
 ])
 ```
 
-- A target is another family (`.family("Inter")`, `.family(.serif)`), used as if the SVG had asked for it: its own mapping, the SVG's `@font-face` fonts or the installed font (a family or a PostScript name), or a generic family's built-in font. A family already being resolved isn't mapped again, so mappings can't loop. Or it is font faces from a file (`.file(url)`), data (`.data(data)`) or a file in a bundle (`.resource(name, in:)`, the main bundle by default). A target that can't be loaded is skipped for the next.
-- `.faces([...])` gives several faces of one font. Each face's weight and style are read from the font. Faces are matched as `@font-face` rules are, and only the bold or italic a face lacks is synthesized.
-- The SVG's own `@font-face` rules win over a mapping. `local("Name")` also finds a mapped face by its full name or PostScript name.
-- Font files are read and decoded once, through one cache shared with `@font-face` fonts. WOFF and WOFF2 are decoded only where `Compression` is available (Apple platforms).
-
-Fonts are chosen while an SVG is parsed. Set `SVGFonts.default` once at launch, or pass `fonts:` to override it for one SVG. Create each `SVGFonts` once and reuse it: `SVGGCache` keys loaded SVGs by the instance.
-
-```swift
-SVGView("label.svg", fonts: fonts)
-let svg = SVG(named: "label.svg", fonts: fonts)
-let image = svg?.rasterize()
-```
-
-`AsyncSVGView`, `CGTextRenderer` and `SFSymbolRenderer` take `fonts:` too; `UIImage` and `NSImage` initialisers use the default, so rasterize an `SVG` to pass other fonts. SF Symbol export turns text into outlines, so the mapped fonts are part of the symbol:
-
-```swift
-let renderer = SFSymbolRenderer(
-    size: .small,
-    options: .default,
-    insets: .init(),
-    insetsUltralight: .init(),
-    insetsBlack: .init(),
-    precision: 3,
-    isLegacyInsets: false,
-    fonts: fonts
-)
-let symbol = try renderer.render(regular: url, ultralight: nil, black: nil)
-```
-
-On Linux, Windows and Android, where there is no CoreText, SF Symbol export outlines text from TrueType fonts itself:
-
-- Mapped `.ttf` files and data work as on Apple platforms. Fonts with CFF outlines (most `.otf` files) can't be outlined, so their text is skipped for the next target.
-- WOFF and WOFF2 targets can't be decoded without `Compression`, so they are skipped.
-- A `.family` target naming an installed font is found only if the font is in the system's font directories (such as `/usr/share/fonts`).
+The SVG's own `@font-face` rules win over a mapping. Set `SVGFonts.default` once at launch, or pass `fonts:` to `SVG`, `SVGView` or `AsyncSVGView` for one SVG. On Linux, Windows and Android, WOFF and WOFF2 fonts are skipped.
 
 ### Diagnostics
 
