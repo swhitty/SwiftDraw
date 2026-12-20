@@ -253,4 +253,24 @@ struct LayerTreeCSSCascadeTests {
         // the renderer warns "no effect" when this is 0
         #expect(StrokeWidthScaler.scale(svg, by: .init(multiplier: 0.5)) == 1)
     }
+
+    // Foundation percent-encodes non-ASCII in url(#…); the fragment must be decoded to match the id (Linux too)
+    @Test(arguments: ["_Áåçûìÿííûé_ãðàäèåíò_823", "dégradé", "渐变"])
+    func classFillResolvesNonASCIIGradientID(_ id: String) throws {
+        let commands = try commandStream(
+            """
+            <defs>
+                <style>.g { fill: url(#\(id)) }</style>
+                <linearGradient id="\(id)"><stop offset="0" stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient>
+            </defs>
+            <rect class="g" width="10" height="10"/>
+            """
+        )
+        #expect(
+            commands.contains {
+                if case .drawLinearGradient = $0 { return true }
+                return false
+            }
+        )
+    }
 }
