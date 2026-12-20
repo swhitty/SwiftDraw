@@ -32,7 +32,11 @@
 #if canImport(Compression)
 package import Foundation
 
-/// The module's interface to SwiftDraw. The other files are vendored from swift-woff2 and stay internal.
+/// SwiftDraw's entry point for decoding WOFF and WOFF2 fonts, on platforms with Compression.
+///
+/// The other files are vendored from swift-woff2 (see `WOFF/VENDORED.md`). Their declarations that are `public`
+/// upstream are `package` here, so SwiftDraw's targets use `FontFace`, `GlyphID`, `GlyphOutline`, `TextLayout` and
+/// `FontFaceError` directly; nothing in this module is exported to SwiftDraw's clients.
 package enum WOFFDecoder {
 
     /// Decodes a WOFF file to TrueType or OpenType data.

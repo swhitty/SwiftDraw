@@ -642,6 +642,9 @@ extension SFSymbolRenderer {
         let cgPath = CGProvider().createPath(from: text, at: point, with: attributes)
         return cgPath?.makePath()
         #else
+        if let path = TrueTypeText.makePath(for: text, at: point, with: attributes) {
+            return path
+        }
         LogSink.warning("expanding text outlines requires macOS.")
         return nil
         #endif
@@ -651,6 +654,9 @@ extension SFSymbolRenderer {
         #if canImport(CoreText)
         CGProvider.createGlyphPath(from: run)?.makePath()
         #else
+        if let path = TrueTypeText.makePath(for: run) {
+            return path
+        }
         LogSink.warning("expanding text outlines requires macOS.")
         return nil
         #endif

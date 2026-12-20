@@ -29,9 +29,7 @@
 //  3. This notice may not be removed or altered from any source distribution.
 //
 
-#if canImport(Compression)
 import Foundation
-import Compression
 
 #if canImport(CoreGraphics)
 import CoreGraphics
@@ -286,43 +284,11 @@ struct WOFF {
     }
 
     private static func decompressZlib(_ data: Data, decompressedSize: Int) throws -> Data {
-        // WOFF uses zlib-wrapped deflate. The Compression framework's COMPRESSION_ZLIB
-        // expects raw deflate, so we need to strip the 2-byte zlib header and 4-byte
-        // Adler-32 checksum trailer.
-        guard data.count > 6 else {
+        do {
+            return try data.decompressZlib(decompressedSize: decompressedSize)
+        } catch {
             throw WOFFError.decompressionFailed
         }
-
-        // Skip 2-byte zlib header (CMF + FLG) and 4-byte Adler-32 trailer
-        let rawDeflate = data.dropFirst(2).dropLast(4)
-
-        var decompressedData = Data(count: decompressedSize)
-        var actualSize = 0
-
-        rawDeflate.withUnsafeBytes { srcBuffer in
-            decompressedData.withUnsafeMutableBytes { dstBuffer in
-                guard let srcPtr = srcBuffer.baseAddress?.assumingMemoryBound(to: UInt8.self),
-                    let dstPtr = dstBuffer.baseAddress?.assumingMemoryBound(to: UInt8.self)
-                else {
-                    return
-                }
-                actualSize = compression_decode_buffer(
-                    dstPtr,
-                    decompressedSize,
-                    srcPtr,
-                    rawDeflate.count,
-                    nil,
-                    COMPRESSION_ZLIB
-                )
-            }
-        }
-
-        guard actualSize > 0 else {
-            throw WOFFError.decompressionFailed
-        }
-
-        decompressedData.count = actualSize
-        return decompressedData
     }
 
     // MARK: - Name Table Parsing
@@ -515,4 +481,3 @@ private extension Data {
         append(UInt8(value & 0xFF))
     }
 }
-#endif

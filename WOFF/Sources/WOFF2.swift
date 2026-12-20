@@ -28,7 +28,6 @@
 //
 //  3. This notice may not be removed or altered from any source distribution.
 //
-#if canImport(Compression)
 import Foundation
 
 // MARK: - WOFF2
@@ -84,7 +83,7 @@ struct WOFF2 {
         // Build sfnt file from decompressed data, applying transforms
         self.fontData = try Self.buildSfntFile(
             flavor: parsedHeader.flavor,
-            tables: tables,
+            tables: self.tables,
             tableDirectory: tableDirectory,
             decompressedData: decompressedData
         )
@@ -889,5 +888,3 @@ private extension Data {
         append(UInt8(value & 0xFF))
     }
 }
-
-#endif
