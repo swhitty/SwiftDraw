@@ -46,39 +46,43 @@ public final class SVGGCache: Sendable {
         cache.totalCostLimit = totalCostLimit
     }
 
-    /// The SVG cached for a file loaded with these options.
-    public func svg(fileURL: URL, options: SVG.Options = .default) -> SVG? {
-        cache.object(forKey: Key(fileURL: fileURL, options: options))?.value
+    /// The SVG cached for a file loaded with these options and fonts.
+    public func svg(fileURL: URL, options: SVG.Options = .default, fonts: SVGFonts? = nil) -> SVG? {
+        cache.object(forKey: Key(fileURL: fileURL, options: options, fonts: fonts))?.value
     }
 
-    /// Caches an SVG loaded from a file with these options.
-    public func setSVG(_ svg: SVG, for fileURL: URL, options: SVG.Options = .default) {
+    /// Caches an SVG loaded from a file with these options and fonts.
+    public func setSVG(_ svg: SVG, for fileURL: URL, options: SVG.Options = .default, fonts: SVGFonts? = nil) {
         cache.setObject(
             Box(svg),
-            forKey: Key(fileURL: fileURL, options: options),
+            forKey: Key(fileURL: fileURL, options: options, fonts: fonts),
             cost: svg.commands.estimatedCost
         )
     }
 
-    /// A file and the options it was loaded with: the same file loaded with other options is another SVG.
+    /// A file and the options and fonts it was loaded with: the same file loaded with others is another SVG.
+    /// Fonts are compared by identity, and held so another configuration can't reuse their address.
     final class Key: NSObject {
         let fileURL: URL
         let options: Int
+        let fonts: SVGFonts.Identity
 
-        init(fileURL: URL, options: SVG.Options) {
+        init(fileURL: URL, options: SVG.Options, fonts: SVGFonts?) {
             self.fileURL = fileURL
             self.options = options.rawValue
+            self.fonts = SVGFonts.Identity(fonts)
         }
 
         override func isEqual(_ object: Any?) -> Bool {
             guard let other = object as? Key else { return false }
-            return fileURL == other.fileURL && options == other.options
+            return fileURL == other.fileURL && options == other.options && fonts == other.fonts
         }
 
         override var hash: Int {
             var hasher = Hasher()
             hasher.combine(fileURL)
             hasher.combine(options)
+            hasher.combine(fonts)
             return hasher.finalize()
         }
     }

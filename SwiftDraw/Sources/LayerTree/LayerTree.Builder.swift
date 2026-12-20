@@ -42,6 +42,8 @@ extension LayerTree {
         let svg: DOM.SVG
         /// The user's preferred languages for `systemLanguage` (BCP 47 tags, most preferred first).
         let languages: [String]
+        /// Fonts the app supplies, and the families to use for those the document asks for.
+        let fonts: SVGFonts?
 
         // The use, mask, pattern and marker elements being built. Reaching one again is a cycle.
         private final class Active {
@@ -63,9 +65,10 @@ extension LayerTree {
         /// such as each level using the previous one several times, grows exponentially.
         static let maxReferences = 20_000
 
-        init(svg: DOM.SVG, languages: [String] = Builder.preferredLanguages) {
+        init(svg: DOM.SVG, languages: [String] = Builder.preferredLanguages, fonts: SVGFonts? = nil) {
             self.svg = svg
             self.languages = languages
+            self.fonts = fonts
         }
 
         /// The system's preferred languages on Apple platforms; `en` elsewhere, where the locale
@@ -761,6 +764,9 @@ extension LayerTree.Builder {
         weight: Int = 400,
         style: DOM.FontStyle = .normal
     ) -> [LayerTree.TextAttributes.Font] {
+        if case .keyword = font, let families = fonts?.families(for: font) {
+            return families.flatMap { makeFonts(mappedFamily: $0, weight: weight, style: style) }
+        }
         switch font {
         case .name(let name):
             return makeFonts(faceName: name, weight: weight, style: style)
@@ -779,41 +785,105 @@ extension LayerTree.Builder {
 
     /// The `@font-face` fonts of a family that best match the weight and style, or the family by name
     /// when the document declares none (the renderer then picks the weight and style from the system).
+    /// With supplied fonts, a family the document doesn't load is mapped by `SVGFonts.families`, or
+    /// else uses the supplied faces of that family.
     func makeFonts(
         faceName: String,
         weight: Int = 400,
         style: DOM.FontStyle = .normal
     ) -> [LayerTree.TextAttributes.Font] {
-        let faces = Self.matchFontFaces(svg.fontFaces(for: faceName), weight: weight, style: style)
+        let documentFonts = makeDocumentFonts(family: faceName, weight: weight, style: style)
+        guard documentFonts.isEmpty else { return documentFonts }
+
+        if let families = fonts?.families(for: .name(faceName)) {
+            return families.flatMap { makeFonts(mappedFamily: $0, weight: weight, style: style) }
+        }
+        let supplied = makeSuppliedFonts(family: faceName, weight: weight, style: style)
+        return supplied.isEmpty ? [.name(faceName)] : supplied
+    }
+
+    /// A family listed in `SVGFonts.families`: the document's `@font-face` fonts, then supplied faces, then
+    /// the installed family. It is not mapped again.
+    func makeFonts(
+        mappedFamily family: String,
+        weight: Int,
+        style: DOM.FontStyle
+    ) -> [LayerTree.TextAttributes.Font] {
+        let documentFonts = makeDocumentFonts(family: family, weight: weight, style: style)
+        guard documentFonts.isEmpty else { return documentFonts }
+        let supplied = makeSuppliedFonts(family: family, weight: weight, style: style)
+        return supplied.isEmpty ? [.name(family)] : supplied
+    }
+
+    /// The document's `@font-face` fonts of a family that best match the weight and style; empty when
+    /// it declares none, or none of their sources loads.
+    func makeDocumentFonts(
+        family: String,
+        weight: Int,
+        style: DOM.FontStyle
+    ) -> [LayerTree.TextAttributes.Font] {
+        let faces = Self.matchFontFaces(svg.fontFaces(for: family), weight: weight, style: style)
         // each face uses the first of its sources that loads (a local font that is installed, a URL that decodes)
-        let fonts = faces.compactMap { face -> LayerTree.TextAttributes.Font? in
+        return faces.compactMap { face -> LayerTree.TextAttributes.Font? in
             guard let font = face.src.lazy.compactMap({ try? self.makeFont(for: $0) }).first else { return nil }
             let synthesis = Self.makeFontSynthesis(for: face, weight: weight, style: style)
             return synthesis.isEmpty ? font : .synthesized(font, synthesis)
         }
+    }
 
-        guard !fonts.isEmpty else {
-            return [.name(faceName)]
+    /// The supplied faces of a family that best match the weight and style, matched as `@font-face` faces
+    /// are; empty when there are none, or none can be read.
+    func makeSuppliedFonts(
+        family: String,
+        weight: Int,
+        style: DOM.FontStyle
+    ) -> [LayerTree.TextAttributes.Font] {
+        guard let fonts else { return [] }
+        let faces = Self.matchFontFaces(
+            fonts.candidates(for: family),
+            weight: weight,
+            style: style,
+            weights: \.weight,
+            style: \.style
+        )
+        return faces.compactMap { face -> LayerTree.TextAttributes.Font? in
+            guard let data = fonts.fontData(at: face.index) else { return nil }
+            let synthesis = Self.makeFontSynthesis(
+                faceWeight: face.weight,
+                faceStyle: face.style,
+                weight: weight,
+                style: style
+            )
+            return synthesis.isEmpty ? .truetype(data) : .synthesized(.truetype(data), synthesis)
         }
-        return fonts
     }
 
     /// CSS Fonts 4 §5.2 font matching: the faces of one family closest in style, then in weight. Every face
     /// with that style and weight is kept, so faces split by `unicode-range` still cascade together.
     static func matchFontFaces(_ faces: [DOM.FontFace], weight: Int, style: DOM.FontStyle) -> [DOM.FontFace] {
+        matchFontFaces(faces, weight: weight, style: style, weights: \.weight, style: \.style)
+    }
+
+    static func matchFontFaces<Face>(
+        _ faces: [Face],
+        weight: Int,
+        style: DOM.FontStyle,
+        weights faceWeight: (Face) -> ClosedRange<Int>,
+        style faceStyle: (Face) -> DOM.FontStyle
+    ) -> [Face] {
         let stylePreference: [DOM.FontStyle]
         switch style {
         case .normal: stylePreference = [.normal, .oblique, .italic]
         case .italic: stylePreference = [.italic, .oblique, .normal]
         case .oblique: stylePreference = [.oblique, .italic, .normal]
         }
-        guard let bestStyle = stylePreference.first(where: { s in faces.contains { $0.style == s } }) else {
+        guard let bestStyle = stylePreference.first(where: { s in faces.contains { faceStyle($0) == s } }) else {
             return []
         }
-        let candidates = faces.filter { $0.style == bestStyle }
+        let candidates = faces.filter { faceStyle($0) == bestStyle }
         func rank(_ range: ClosedRange<Int>) -> (Int, Int) { fontWeightRank(range, for: weight) }
-        guard let best = candidates.map({ rank($0.weight) }).min(by: { $0 < $1 }) else { return [] }
-        return candidates.filter { rank($0.weight) == best }
+        guard let best = candidates.map({ rank(faceWeight($0)) }).min(by: { $0 < $1 }) else { return [] }
+        return candidates.filter { rank(faceWeight($0)) == best }
     }
 
     /// How well a face of `weights` matches the desired `weight` in CSS Fonts 4 §5.2 step 4; lower
@@ -840,17 +910,30 @@ extension LayerTree.Builder {
     /// lighter, oblique when italic or oblique is asked for and the face is normal.
     static func makeFontSynthesis(for face: DOM.FontFace, weight: Int, style: DOM.FontStyle) -> LayerTree.FontSynthesis
     {
+        makeFontSynthesis(faceWeight: face.weight, faceStyle: face.style, weight: weight, style: style)
+    }
+
+    static func makeFontSynthesis(
+        faceWeight: ClosedRange<Int>,
+        faceStyle: DOM.FontStyle,
+        weight: Int,
+        style: DOM.FontStyle
+    ) -> LayerTree.FontSynthesis {
         LayerTree.FontSynthesis(
             weight: weight,
             isItalic: style != .normal,
-            faceWeight: min(max(weight, face.weight.lowerBound), face.weight.upperBound),
-            faceIsItalic: face.style != .normal
+            faceWeight: min(max(weight, faceWeight.lowerBound), faceWeight.upperBound),
+            faceIsItalic: faceStyle != .normal
         )
     }
 
     func makeFont(for source: DOM.FontFace.Source) throws -> LayerTree.TextAttributes.Font {
         switch source {
         case .local(let name):
+            // a supplied face by full name or PostScript name wins over installed fonts
+            if let data = fonts?.fontData(named: name) {
+                return .truetype(data)
+            }
             // CSS Fonts 4 §4.3.2: an installed face by full name or PostScript name; when it is not
             // installed this source fails and the next one in `src` is tried
             #if canImport(CoreText)
