@@ -89,7 +89,7 @@ extension SFSymbolRenderer {
             }
             let inside = makeStrokeInterior(of: subpath, width: stroke.width)
             for contour in contours {
-                if contour.isNegligible(strokeWidth: stroke.width) || contour.isInside(inside) {
+                if contour.isNegligible(strokeWidth: stroke.width) || contour.isHiddenHole(in: inside, strokeWidth: stroke.width) {
                     segments += collapsesHoles ? contour.collapsed.segments : []
                 } else {
                     segments += contour.segments
@@ -140,6 +140,19 @@ private extension LayerTree.Path {
     /// Too small to be seen next to a stroke. The outside of a stroke is never this small.
     func isNegligible(strokeWidth: LayerTree.Float) -> Bool {
         max(bounds.width, bounds.height) < strokeWidth / 10
+    }
+
+    /// Whether the contour is a hole that CoreGraphics leaves where a stroke is folded over itself.
+    ///
+    /// Such a hole is narrower than the stroke in at least one direction. A contour that is wider than the
+    /// stroke in both directions is the edge of a stroke that other strokes cover, and is kept.
+    ///
+    /// - Parameters:
+    ///   - path: The area covered by the strokes of the subpath.
+    ///   - strokeWidth: The width of the stroke.
+    /// - Returns: `true` if the contour is narrower than the stroke and lies inside `path`.
+    func isHiddenHole(in path: CGPath, strokeWidth: LayerTree.Float) -> Bool {
+        min(bounds.width, bounds.height) < strokeWidth && isInside(path)
     }
 
     func isInside(_ path: CGPath) -> Bool {
