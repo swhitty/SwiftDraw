@@ -157,6 +157,85 @@ struct RendererSFSymbolInsetsTests {
         #expect(abs(symbol.content.width - 20 * scale) < 0.01)
         #expect(symbol.margins.isClose(to: 411, 519))
     }
+
+    @Test
+    func resultResolvesAutoInsets() throws {
+        let result = try Self.makeRenderer().render(regular: Data(Self.box.utf8))
+
+        let padding = 10.0 * 20 / 70
+        let expected = CommandLine.Insets(top: 2, left: 2 - padding, bottom: 2, right: 2 - padding)
+        #expect(result.insets.isClose(to: expected))
+        #expect(result.insetsUltralight.isClose(to: expected))
+        #expect(result.insetsBlack.isClose(to: expected))
+    }
+
+    @Test
+    func resultResolvesOnlyTheAutoEdges() throws {
+        let result = try Self.makeRenderer(insets: .init(top: 3, bottom: 3)).render(regular: Data(Self.box.utf8))
+
+        let padding = 10.0 * 18 / 70
+        #expect(result.insets.isClose(to: .init(top: 3, left: 2 - padding, bottom: 3, right: 2 - padding)))
+    }
+
+    @Test
+    func resultResolvesEachVariant() throws {
+        let renderer = Self.makeRenderer(
+            insetsUltralight: .init(top: 1, left: 1, bottom: 1, right: 1),
+            insetsBlack: .init(top: 4, left: -4, bottom: 4, right: -4)
+        )
+        let result = try renderer.render(regular: Data(Self.box.utf8))
+
+        #expect(result.insetsUltralight.isClose(to: .init(top: 1, left: 1, bottom: 1, right: 1)))
+        #expect(result.insetsBlack.isClose(to: .init(top: 4, left: -4, bottom: 4, right: -4)))
+    }
+
+    @Test
+    func resultResolvesTheExplicitVariantsOwnInsets() throws {
+        let black = """
+            <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48">
+                <rect x="4" y="4" width="40" height="40" />
+            </svg>
+            """
+        let result = try Self.makeRenderer().render(regular: Data(Self.box.utf8), black: Data(black.utf8))
+
+        let padding = 10.0 * 40 / 70
+        #expect(result.insetsBlack.isClose(to: .init(top: 4, left: 4 - padding, bottom: 4, right: 4 - padding)))
+    }
+
+    @Test
+    func resultInsetsRenderTheSameSymbol() throws {
+        let auto = try Self.makeRenderer().render(regular: Data(Self.box.utf8))
+        let explicit = try Self.makeRenderer(insets: auto.insets).render(regular: Data(Self.box.utf8))
+
+        #expect(explicit.svg == auto.svg)
+    }
+
+    @Test
+    func resultMatchesTheLoggedRender() throws {
+        let renderer = Self.makeRenderer()
+        let result = try renderer.render(regular: Data(Self.box.utf8))
+        let logged = try renderer.render(
+            default: DOM.SVG.parse(data: Data(Self.box.utf8)),
+            ultralight: nil,
+            black: nil
+        )
+
+        #expect(result.svg == logged)
+    }
+
+    @Test
+    func legacyResultResolvesToTheContent() throws {
+        let result = try Self.makeRenderer(isLegacy: true).render(regular: Data(Self.box.utf8))
+
+        #expect(result.insets.isClose(to: .init(top: 2, left: 2, bottom: 2, right: 2)))
+    }
+
+    @Test
+    func resultThrowsForInvalidInsets() {
+        #expect(throws: (any Error).self) {
+            try Self.makeRenderer(insets: .init(top: 12, bottom: 12)).render(regular: Data(Self.box.utf8))
+        }
+    }
 }
 
 private extension RendererSFSymbolInsetsTests {
@@ -177,15 +256,7 @@ private extension RendererSFSymbolInsetsTests {
 
     static func render(_ source: String, insets: CommandLine.Insets = .init(), isLegacy: Bool = false) throws -> Symbol
     {
-        let renderer = SFSymbolRenderer(
-            size: .small,
-            options: [],
-            insets: insets,
-            insetsUltralight: insets,
-            insetsBlack: insets,
-            precision: 6,
-            isLegacyInsets: isLegacy
-        )
+        let renderer = makeRenderer(insets: insets, isLegacy: isLegacy)
         let output = try renderer.render(default: DOM.SVG.parse(data: Data(source.utf8)), ultralight: nil, black: nil)
         let regular = try SFSymbolTemplate.parse(output).regular
         #expect(regular.contents.paths.count == 1)
@@ -194,6 +265,39 @@ private extension RendererSFSymbolInsetsTests {
             content: LayerTree.Builder.createPath(from: path).bounds,
             margins: Margins(left: regular.bounds.minX, right: regular.bounds.maxX)
         )
+    }
+}
+
+extension RendererSFSymbolInsetsTests {
+
+    static func makeRenderer(
+        insets: CommandLine.Insets = .init(),
+        insetsUltralight: CommandLine.Insets? = nil,
+        insetsBlack: CommandLine.Insets? = nil,
+        isLegacy: Bool = false
+    ) -> SFSymbolRenderer {
+        SFSymbolRenderer(
+            size: .small,
+            options: [],
+            insets: insets,
+            insetsUltralight: insetsUltralight ?? insets,
+            insetsBlack: insetsBlack ?? insets,
+            precision: 6,
+            isLegacyInsets: isLegacy
+        )
+    }
+}
+
+private extension CommandLine.Insets {
+
+    func isClose(to other: CommandLine.Insets, within tolerance: Double = 0.0001) -> Bool {
+        let pairs: [(Double?, Double?)] = [
+            (top, other.top), (left, other.left), (bottom, other.bottom), (right, other.right),
+        ]
+        return pairs.allSatisfy { pair in
+            guard let a = pair.0, let b = pair.1 else { return false }
+            return abs(a - b) < tolerance
+        }
     }
 }
 
