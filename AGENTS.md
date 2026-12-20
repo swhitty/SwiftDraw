@@ -7,6 +7,7 @@ Guidance for coding agents working in this repository.
 - `DOM/` — `SwiftDrawDOM`: XML/SVG parser producing DOM types. Tests in `DOM/Tests`.
 - `SwiftDraw/` — the library: DOM → `LayerTree` → renderers (`Renderer/`: CoreGraphics, Swift code generation, SF Symbols), plus SwiftUI/UIKit/AppKit API. Tests in `SwiftDraw/Tests`.
 - `WOFF/` — `SwiftDrawWOFF`: WOFF and WOFF2 font decoding, vendored from swift-woff2 and reached only through `WOFFDecoder`. Tests in `SwiftDraw/Tests/WOFF`, where the font fixtures are.
+- `BezierPath/` — `SwiftDrawBezierPath`: arcs, stroke outlines, boolean operations, hit testing and winding, vendored from swift-bezier-path and reached only through the `PathOperations` facade. `Tools/vendor-bezier-path.sh` makes the copy and applies `BezierPath/vendor.patch`, and shims in `BezierPath/Sources/Compatibility` let it build wherever SwiftDraw does; don't edit the copied files by hand. Tests in `SwiftDraw/Tests/BezierPath`. `BezierPath/README.md` says what was copied and changed.
 - `CommandLine/` — the `swiftdrawcli` executable (SVG → PNG/PDF/JPEG/Swift/SF Symbol).
 - `Samples.bundle/` — sample SVGs covering supported features; used for rendering comparisons.
 - `Tools/swiftdraw-diff/` — dev-only package that compares SwiftDraw's rendering with WebKit and resvg (see below). Not part of the main package.

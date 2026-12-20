@@ -18,7 +18,7 @@ let package = Package(
     targets: [
         .target(
             name: "SwiftDraw",
-            dependencies: ["SwiftDrawDOM", "SwiftDrawWOFF"],
+            dependencies: ["SwiftDrawDOM", "SwiftDrawWOFF", "SwiftDrawBezierPath"],
             path: "SwiftDraw/Sources",
             swiftSettings: .upcomingFeatures,
             linkerSettings: [.linkedLibrary("z", .when(platforms: [.android]))]
@@ -33,6 +33,12 @@ let package = Package(
             dependencies: [],
             path: "WOFF/Sources",
             swiftSettings: .upcomingFeatures
+        ),
+        .target(
+            name: "SwiftDrawBezierPath",
+            dependencies: [],
+            path: "BezierPath/Sources",
+            swiftSettings: .upcomingFeatures + .bezierPath
         ),
         .executableTarget(
             name: "CommandLine",
@@ -51,7 +57,7 @@ let package = Package(
         ),
         .testTarget(
             name: "SwiftDrawTests",
-            dependencies: ["SwiftDraw", "SwiftDrawWOFF"],
+            dependencies: ["SwiftDraw", "SwiftDrawWOFF", "SwiftDrawBezierPath"],
             path: "SwiftDraw/Tests",
             resources: [
                 .copy("Test.bundle")
@@ -73,5 +79,20 @@ extension Array where Element == SwiftSetting {
             .enableUpcomingFeature("ImmutableWeakCaptures"),
             .swiftLanguageMode(.v6),
         ]
+    }
+}
+
+extension Array where Element == SwiftSetting {
+
+    /// SwiftDrawBezierPath is vendored from swift-bezier-path, which needs Swift 6.4 and the OS releases of
+    /// 2026: shims in `BezierPath/Sources/Compatibility` stand in for what is newer than SwiftDraw supports.
+    static var bezierPath: [SwiftSetting] {
+        var settings: [SwiftSetting] = [
+            .enableExperimentalFeature("Lifetimes")
+        ]
+        #if compiler(>=6.4)
+        settings.append(.strictMemorySafety())
+        #endif
+        return settings
     }
 }
