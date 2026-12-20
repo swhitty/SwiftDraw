@@ -104,6 +104,18 @@
              switch segment {
              case let .move(to: p):
                  current = p
+--- a/Sources/BezierPath+CoreGraphics.swift
++++ b/Sources/BezierPath+CoreGraphics.swift
+@@ -73,7 +73,8 @@
+     var cgPath: CGPath {
+         let path = CGMutablePath()
+         let span = segments
+-        for segment in span {
++        for i in span.indices {
++            let segment = span[i]
+             switch segment {
+             case let .move(to: p):
+                 path.move(to: p.cgPoint)
 --- a/Sources/BezierPath+Curves.swift
 +++ b/Sources/BezierPath+Curves.swift
 @@ -287,7 +287,8 @@
@@ -136,6 +148,16 @@
              switch segment {
              case let .move(to: p):
                  path.move(to: p)
+@@ -395,7 +398,8 @@
+         var current = Point.zero
+         var start = Point.zero
+         let span = segments
+-        for segment in span {
++        for i in span.indices {
++            let segment = span[i]
+             switch segment {
+             case let .move(to: p):
+                 path.move(to: p)
 --- a/Sources/BezierPath+LineIntersection.swift
 +++ b/Sources/BezierPath+LineIntersection.swift
 @@ -42,7 +42,8 @@
@@ -148,6 +170,72 @@
              switch segment {
              case let .move(to: p):
                  current = p
+--- a/Sources/BezierPath+Measure.swift
++++ b/Sources/BezierPath+Measure.swift
+@@ -189,63 +189,10 @@
+         }
+         return result
+     }
+-
+-    /// The part of the path between two distances along it. A subpath
+-    /// taken whole keeps its close; otherwise each part is open.
+-    package func trimmed(fromDistance from: Double, toDistance to: Double) -> BezierPath {
+-        var path = BezierPath()
+-        let a = max(from, 0)
+-        let b = min(to, length)
+-        guard b > a, !entries.isEmpty else { return path }
+-        // The subpath being written, whether every curve of it so far was
+-        // taken whole, and the last curve taken.
+-        var subpath = -1
+-        var whole = false
+-        var last = -1
+-        for (k, entry) in entries.enumerated() {
+-            let start = entry.start
+-            let end = start + entry.arc.total
+-            guard end > a && start < b else { continue }
+-            let t0 = a > start ? entry.arc.parameter(advancing: a - start, from: 0) : 0
+-            let t1 = b < end ? entry.arc.parameter(advancing: b - start, from: 0) : 1
+-            let curve = entry.arc.curve
+-            if entry.subpath != subpath {
+-                if closes(subpath, whole: whole, last: last) { path.close() }
+-                subpath = entry.subpath
+-                whole = subpathFirst[subpath] == k
+-                path.move(to: t0 == 0 ? curve.from : curve.point(at: t0))
+-            }
+-            if t0 != 0 || t1 != 1 { whole = false }
+-            last = k
+-            guard t1 > t0 else { continue }
+-            let part = (t0 == 0 && t1 == 1) ? curve : curve.split(from: t0, to: t1)
+-            path.append(Cut.segment(part, to: t1 == 1 ? curve.to : curve.point(at: t1)))
+-        }
+-        if closes(subpath, whole: whole, last: last) { path.close() }
+-        return path
+-    }
+-
+-    /// Whether a subpath written whole, through its last curve, was closed.
+-    private func closes(_ subpath: Int, whole: Bool, last: Int) -> Bool {
+-        subpath >= 0 && whole && subpathClosed[subpath] && last == lastEntry(of: subpath)
+-    }
+-
+-    private func lastEntry(of subpath: Int) -> Int {
+-        var k = subpathFirst[subpath]
+-        while k + 1 < entries.count && entries[k + 1].subpath == subpath { k += 1 }
+-        return k
+-    }
+ }
+ 
+ package extension SegmentContainer where Self: ~Copyable {
+ 
+-    /// The part of the path between two fractions of its length, 0 its
+-    /// start and 1 its end, as SwiftUI's `trim(from:to:)` draws it.
+-    func trimmed(from start: Double, to end: Double) -> BezierPath {
+-        let measure = PathMeasure(self)
+-        return measure.trimmed(fromDistance: start * measure.length, toDistance: end * measure.length)
+-    }
+-
+     /// The point `distance` along the path, clamped to its ends. For many
+     /// queries, measure the path once with `PathMeasure`.
+     func point(atDistance distance: Double) -> Point? {
 --- a/Sources/BezierPath+Stroke.swift
 +++ b/Sources/BezierPath+Stroke.swift
 @@ -350,7 +350,7 @@
@@ -451,19 +539,6 @@
  
      @Test
      func miterLimitBevelsSharpCorners() {
-@@ -330,6 +335,7 @@
-     }
- }
- 
-+#if canImport(CoreGraphics)
- extension CGLineCap {
-     init(_ cap: BezierPath.LineCap) {
-         switch cap {
-@@ -349,3 +355,4 @@
-         }
-     }
- }
-+#endif
 --- a/Tests/WindingTests.swift
 +++ b/Tests/WindingTests.swift
 @@ -34,8 +34,11 @@
@@ -531,53 +606,3 @@
          switch segment {
          case .move:
              if open { closed.close() }
---- a/Tests/Support/BezierPath+CoreGraphics.swift
-+++ b/Tests/Support/BezierPath+CoreGraphics.swift
-@@ -30,9 +30,10 @@
- //
- 
- #if canImport(CoreGraphics)
--public import CoreGraphics
-+import CoreGraphics
-+@testable import SwiftDrawBezierPath
- 
--public extension BezierPath {
-+extension BezierPath {
- 
-     /// The path's segments, read from a CGPath.
-     init(_ cgPath: CGPath) {
-@@ -64,13 +65,14 @@
-     }
- }
- 
--public extension SegmentContainer where Self: ~Copyable {
-+extension SegmentContainer where Self: ~Copyable {
- 
-     /// The segments as a CGPath.
-     var cgPath: CGPath {
-         let path = CGMutablePath()
-         let span = segments
--        for segment in span {
-+        for i in span.indices {
-+            let segment = span[i]
-             switch segment {
-             case let .move(to: p):
-                 path.move(to: p.cgPoint)
-@@ -88,7 +90,7 @@
-     }
- }
- 
--public extension CGPathFillRule {
-+extension CGPathFillRule {
- 
-     /// CoreGraphics' rule for nonZero and evenOdd; it has none for
-     /// positive or negative.
-@@ -101,7 +103,7 @@
-     }
- }
- 
--public extension Point {
-+extension Point {
- 
-     init(_ point: CGPoint) {
-         self.init(x: Double(point.x), y: Double(point.y))

@@ -42,10 +42,12 @@ SOURCES=(
     BezierPath+Boolean.swift
     BezierPath+Bounds.swift
     BezierPath+ContourTree.swift
+    BezierPath+CoreGraphics.swift
     BezierPath+Curves.swift
     BezierPath+Intersection.swift
     BezierPath+LineGraph.swift
     BezierPath+LineIntersection.swift
+    BezierPath+Measure.swift
     BezierPath+Reorient.swift
     BezierPath+Stroke.swift
     BezierPath+Subpaths.swift
@@ -60,13 +62,15 @@ SOURCES=(
 )
 
 # The tests of those sources, and the support they share. Tests of what isn't copied (cutting, decorating, fitting,
-# line and rect clipping, measuring, warping, Minkowski sums, the pathfinder) are left out.
+# line and rect clipping, warping, Minkowski sums, the pathfinder) are left out.
 TESTS=(
     ArcTests.swift
     BezierPathTests.swift
     BooleanTests.swift
     BoundsTests.swift
+    ContinuousCornerTests.swift
     ContourTreeTests.swift
+    CoreGraphicsTests.swift
     CurveOperationsTests.swift
     CurveTests.swift
     IntersectionTests.swift
@@ -90,16 +94,9 @@ TESTS=(
     Support/TestGeometry.swift
 )
 
-# Upstream's CoreGraphics bridge, which the tests use to cross-check against CoreGraphics. It is copied into the tests'
-# support, so the library itself never touches CoreGraphics.
-TEST_SUPPORT_FROM_SOURCES=(
-    BezierPath+CoreGraphics.swift
-)
-
 FILES=()
 for file in "${SOURCES[@]}"; do FILES+=("Sources/$file"); done
 for file in "${TESTS[@]}"; do FILES+=("Tests/$file"); done
-for file in "${TEST_SUPPORT_FROM_SOURCES[@]}"; do FILES+=("Tests/Support/$file"); done
 
 COMMIT=$(git -C "$LIBRARY" rev-parse --short "$REVISION^{commit}")
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/vendor-bezier-path.XXXXXX")
@@ -107,11 +104,7 @@ trap 'rm -r "$WORK"' EXIT
 mkdir -p "$WORK/a/Sources" "$WORK/a/Tests/Support"
 
 for file in "${FILES[@]}"; do
-    upstream=$file
-    for support in "${TEST_SUPPORT_FROM_SOURCES[@]}"; do
-        [ "$file" = "Tests/Support/$support" ] && upstream="Sources/$support"
-    done
-    git -C "$LIBRARY" show "$COMMIT:$upstream" > "$WORK/a/$file"
+    git -C "$LIBRARY" show "$COMMIT:$file" > "$WORK/a/$file"
 done
 
 # `public` declarations become `package`.

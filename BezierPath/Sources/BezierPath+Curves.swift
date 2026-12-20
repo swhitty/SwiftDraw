@@ -386,6 +386,42 @@ package extension SegmentContainer where Self: ~Copyable {
         }
         return path
     }
+
+    /// The path with every quadratic curve replaced by the cubic that draws
+    /// exactly the same curve (degree elevation: each cubic control point
+    /// lies ⅔ of the way from an end point to the quadratic's control).
+    /// Every other segment is unchanged. For output that only takes cubics,
+    /// such as SF Symbol templates drawn from TrueType glyphs, whose
+    /// outlines are quadratic.
+    func elevatingQuadCurves() -> BezierPath {
+        var path = BezierPath(capacity: segments.count)
+        var current = Point.zero
+        var start = Point.zero
+        let span = segments
+        for i in span.indices {
+            let segment = span[i]
+            switch segment {
+            case let .move(to: p):
+                path.move(to: p)
+                current = p
+                start = p
+            case let .line(to: p):
+                path.line(to: p)
+                current = p
+            case let .quadCurve(to: p, control: c):
+                let cubic = BezierCurve(from: current, control: c, to: p)
+                path.curve(to: p, control1: cubic.control1, control2: cubic.control2)
+                current = p
+            case let .curve(to: p, control1: c1, control2: c2):
+                path.curve(to: p, control1: c1, control2: c2)
+                current = p
+            case .close:
+                path.close()
+                current = start
+            }
+        }
+        return path
+    }
 }
 
 package extension BezierPath {

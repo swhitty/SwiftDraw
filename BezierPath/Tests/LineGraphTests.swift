@@ -192,7 +192,7 @@ struct LineGraphTests {
         #expect(declined == 0)
     }
 
-    /// Flattened circles, as the benchmarks give Clipper2.
+    /// Flattened circles, as polygon-only libraries such as Clipper2 take them.
     @Test
     func flattenedCircles() throws {
         var a = ""

@@ -30,13 +30,15 @@
 //
 
 #if canImport(CoreGraphics)
-import CoreGraphics
-@testable import SwiftDrawBezierPath
+package import CoreGraphics
 
-extension BezierPath {
+package extension BezierPath {
 
-    /// The path's segments, read from a CGPath.
+    /// The path's segments, read from a CGPath. Quadratic curves stay
+    /// quadratic: `elevatingQuadCurves()` turns them into cubics.
     init(_ cgPath: CGPath) {
+        // Gathered in an array: appending to the noncopyable path from
+        // inside the block trips a Swift 6.4 compiler bug.
         var segments: [Segment] = []
         unsafe cgPath.applyWithBlock { element in
             let points = unsafe element.pointee.points
@@ -65,7 +67,7 @@ extension BezierPath {
     }
 }
 
-extension SegmentContainer where Self: ~Copyable {
+package extension SegmentContainer where Self: ~Copyable {
 
     /// The segments as a CGPath.
     var cgPath: CGPath {
@@ -90,7 +92,7 @@ extension SegmentContainer where Self: ~Copyable {
     }
 }
 
-extension CGPathFillRule {
+package extension CGPathFillRule {
 
     /// CoreGraphics' rule for nonZero and evenOdd; it has none for
     /// positive or negative.
@@ -103,7 +105,65 @@ extension CGPathFillRule {
     }
 }
 
-extension Point {
+package extension BezierPath.FillRule {
+
+    /// The rule for CoreGraphics' winding (nonZero) or evenOdd fill.
+    init(_ rule: CGPathFillRule) {
+        switch rule {
+        case .winding: self = .nonZero
+        case .evenOdd: self = .evenOdd
+        @unknown default: self = .nonZero
+        }
+    }
+}
+
+package extension BezierPath.LineCap {
+
+    init(_ cap: CGLineCap) {
+        switch cap {
+        case .butt: self = .butt
+        case .round: self = .round
+        case .square: self = .square
+        @unknown default: self = .butt
+        }
+    }
+}
+
+package extension CGLineCap {
+
+    init(_ cap: BezierPath.LineCap) {
+        switch cap {
+        case .butt: self = .butt
+        case .round: self = .round
+        case .square: self = .square
+        }
+    }
+}
+
+package extension BezierPath.LineJoin {
+
+    init(_ join: CGLineJoin) {
+        switch join {
+        case .miter: self = .miter
+        case .round: self = .round
+        case .bevel: self = .bevel
+        @unknown default: self = .miter
+        }
+    }
+}
+
+package extension CGLineJoin {
+
+    init(_ join: BezierPath.LineJoin) {
+        switch join {
+        case .miter: self = .miter
+        case .round: self = .round
+        case .bevel: self = .bevel
+        }
+    }
+}
+
+package extension Point {
 
     init(_ point: CGPoint) {
         self.init(x: Double(point.x), y: Double(point.y))
@@ -111,6 +171,48 @@ extension Point {
 
     var cgPoint: CGPoint {
         CGPoint(x: CGFloat(x), y: CGFloat(y))
+    }
+}
+
+package extension Rect {
+
+    /// The rect between a CGRect's edges, so one with a negative width or
+    /// height comes out standardized. `CGRect.null` has infinite edges:
+    /// check `isNull` first.
+    init(_ rect: CGRect) {
+        self.init(
+            min: Point(x: Double(rect.minX), y: Double(rect.minY)),
+            max: Point(x: Double(rect.maxX), y: Double(rect.maxY))
+        )
+    }
+
+    var cgRect: CGRect {
+        CGRect(x: CGFloat(min.x), y: CGFloat(min.y), width: CGFloat(max.x - min.x), height: CGFloat(max.y - min.y))
+    }
+}
+
+package extension AffineTransform {
+
+    init(_ transform: CGAffineTransform) {
+        self.init(
+            a: Double(transform.a),
+            b: Double(transform.b),
+            c: Double(transform.c),
+            d: Double(transform.d),
+            tx: Double(transform.tx),
+            ty: Double(transform.ty)
+        )
+    }
+
+    var cgAffineTransform: CGAffineTransform {
+        CGAffineTransform(
+            a: CGFloat(a),
+            b: CGFloat(b),
+            c: CGFloat(c),
+            d: CGFloat(d),
+            tx: CGFloat(tx),
+            ty: CGFloat(ty)
+        )
     }
 }
 

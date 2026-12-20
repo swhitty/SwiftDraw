@@ -242,6 +242,17 @@ package extension BezierPath {
         }
     }
 
+    /// How a rounded rectangle's corners curve.
+    enum CornerStyle: Hashable, Sendable, BitwiseCopyable {
+        /// A quarter ellipse, as CoreGraphics and SVG draw it. Its curvature
+        /// jumps from zero to `1 / radius` where the side meets the corner.
+        case circular
+        /// The smoother corner of SwiftUI's `.continuous` style and iOS
+        /// icons: its curvature builds up gradually along about 1.53 radii
+        /// of each side, so the corner flows into the straight edge.
+        case continuous
+    }
+
     /// The radii of each corner of a rounded rectangle, named by the corner's
     /// coordinates so they read the same whichever way y points: `x` is the
     /// radius along the horizontal sides, `y` along the vertical ones.
@@ -395,27 +406,47 @@ package extension BezierPath {
     }
 
     /// Appends a closed rectangle with every corner rounded by `radius`, as
-    /// ``roundedRect(_:cornerRadii:)`` does.
-    mutating func roundedRect(_ rect: Rect, radius: Double) {
-        roundedRect(rect, cornerRadii: CornerRadii(radius))
+    /// ``roundedRect(_:cornerRadii:style:)`` does.
+    mutating func roundedRect(_ rect: Rect, radius: Double, style: CornerStyle = .circular) {
+        roundedRect(rect, cornerRadii: CornerRadii(radius), style: style)
     }
 
     /// Appends a closed rectangle with every corner rounded by the
-    /// elliptical `radii`, as ``roundedRect(_:cornerRadii:)`` does.
-    mutating func roundedRect(_ rect: Rect, radii: Point) {
-        roundedRect(rect, cornerRadii: CornerRadii(radii))
+    /// elliptical `radii`, as ``roundedRect(_:cornerRadii:style:)`` does.
+    mutating func roundedRect(_ rect: Rect, radii: Point, style: CornerStyle = .circular) {
+        roundedRect(rect, cornerRadii: CornerRadii(radii), style: style)
     }
 
-    /// Appends a closed rounded rectangle with the same segments as
-    /// CoreGraphics' `addRoundedRect`: it starts at the middle of the right
-    /// side (maximum x) and turns towards increasing y, with a line along
-    /// each side and a quarter-ellipse cubic at each rounded corner.
+    /// Appends a closed rounded rectangle. It starts on the right side
+    /// (maximum x) and turns towards increasing y, with a line along each
+    /// side and a curve at each rounded corner. A negative or NaN radius
+    /// counts as zero, and a corner with a zero radius is square: its sides
+    /// meet at the corner and it has no curve.
     ///
-    /// Each radius is clamped to half its side, as SVG and CoreGraphics do,
-    /// so corners never overlap; a negative or NaN radius counts as zero. A
-    /// corner with a zero radius is square: its sides meet at the corner and
-    /// it has no cubic.
-    mutating func roundedRect(_ rect: Rect, cornerRadii: CornerRadii) {
+    /// `.circular` corners have the same segments as CoreGraphics'
+    /// `addRoundedRect`: the path starts at the middle of the right side,
+    /// each radius is clamped to half its side, as SVG and CoreGraphics do,
+    /// and each corner is one quarter-ellipse cubic.
+    ///
+    /// `.continuous` corners match SwiftUI's `RoundedRectangle` and
+    /// `UnevenRoundedRectangle` with that style, to its single-precision
+    /// rounding. Each corner is three cubics reaching about 1.53 radii along
+    /// each side. A radius larger than its side allows shrinks, keeping its
+    /// corner's shape, to the larger of half the side and the side less its
+    /// neighbour's radius; where two corners would then overlap, they share
+    /// the side in proportion to their radii and are drawn a little tighter.
+    /// The path starts halfway along the right side's straight part.
+    mutating func roundedRect(_ rect: Rect, cornerRadii: CornerRadii, style: CornerStyle = .circular) {
+        switch style {
+        case .circular: circularRoundedRect(rect, cornerRadii: cornerRadii)
+        case .continuous: continuousRoundedRect(rect, cornerRadii: cornerRadii)
+        }
+    }
+}
+
+extension BezierPath {
+
+    private mutating func circularRoundedRect(_ rect: Rect, cornerRadii: CornerRadii) {
         let x0 = Swift.min(rect.min.x, rect.max.x)
         let x1 = Swift.max(rect.min.x, rect.max.x)
         let y0 = Swift.min(rect.min.y, rect.max.y)
@@ -468,6 +499,139 @@ package extension BezierPath {
             )
         }
         close()
+    }
+
+    /// The corner of SwiftUI's continuous style, in units of the corner's
+    /// radius: distances from the corner along the side the corner starts
+    /// on (`along`) and along the side it ends on (`across`). The first and
+    /// last cubics are mirror images; their outer three points depend on how
+    /// far the corner may reach along that side.
+    private enum ContinuousCorner {
+        /// How far along each side the corner reaches when there is room.
+        static let reach = 1.528665
+        /// The ends of the middle cubic, and its controls.
+        static let end = (along: 0.631494, across: 0.0749114)
+        static let control = (along: 0.372824, across: 0.16906)
+
+        /// The first cubic's start and controls, along the side, for a
+        /// corner that may reach `s` radii along it: the full shape at
+        /// `reach`, and tighter down to `s = 1`.
+        static func outer(_ s: Double) -> (start: Double, control1: Double, control2: Double) {
+            let s = Swift.min(Swift.max(s, 1), reach)
+            let t = (s - 1) / (reach - 1)
+            return (s, 0.96 + (1.08849 - 0.96) * t, 0.82 + (0.868407 - 0.82) * t)
+        }
+    }
+
+    private mutating func continuousRoundedRect(_ rect: Rect, cornerRadii: CornerRadii) {
+        let x0 = Swift.min(rect.min.x, rect.max.x)
+        let x1 = Swift.max(rect.min.x, rect.max.x)
+        let y0 = Swift.min(rect.min.y, rect.max.y)
+        let y1 = Swift.max(rect.min.y, rect.max.y)
+        guard x0.isFinite, x1.isFinite, y0.isFinite, y1.isFinite else { return }
+        let width = x1 - x0
+        let height = y1 - y0
+        func valid(_ r: Point) -> Point {
+            r.x > 0 && r.y > 0 && r.x.isFinite && r.y.isFinite ? r : .zero
+        }
+        // In the order drawn: maxX-maxY, minX-maxY, minX-minY, maxX-minY.
+        // Corners a and b share the top side (maximum y), b and c the left,
+        // c and d the bottom, d and a the right.
+        let a0 = valid(cornerRadii.maxXMaxY)
+        let b0 = valid(cornerRadii.minXMaxY)
+        let c0 = valid(cornerRadii.minXMinY)
+        let d0 = valid(cornerRadii.maxXMinY)
+        // A radius may take the side less its neighbour's, or half the side
+        // if that is more; the corner keeps its shape as it shrinks.
+        func clamp(_ r: Point, xNeighbour: Point, yNeighbour: Point) -> Point {
+            guard r != .zero else { return .zero }
+            let maxX = Swift.max(width - xNeighbour.x, width / 2)
+            let maxY = Swift.max(height - yNeighbour.y, height / 2)
+            let scale = Swift.min(1, maxX / r.x, maxY / r.y)
+            return r * scale
+        }
+        let a = clamp(a0, xNeighbour: b0, yNeighbour: d0)
+        let b = clamp(b0, xNeighbour: a0, yNeighbour: c0)
+        let c = clamp(c0, xNeighbour: d0, yNeighbour: b0)
+        let d = clamp(d0, xNeighbour: c0, yNeighbour: a0)
+        // How many radii each corner reaches along a side it shares with
+        // `other`: the full reach if both fit, or the side split between
+        // them in proportion to their radii.
+        func reach(_ r: Double, _ other: Double, side: Double) -> Double {
+            guard r > 0 else { return 0 }
+            let full = ContinuousCorner.reach
+            return full * (r + other) > side ? side / (r + other) : full
+        }
+        let aRight = reach(a.y, d.y, side: height), aTop = reach(a.x, b.x, side: width)
+        let bTop = reach(b.x, a.x, side: width), bLeft = reach(b.y, c.y, side: height)
+        let cLeft = reach(c.y, b.y, side: height), cBottom = reach(c.x, d.x, side: width)
+        let dBottom = reach(d.x, c.x, side: width), dRight = reach(d.y, a.y, side: height)
+
+        reserveFreeCapacity(18)
+        let rightStart = y0 + d.y * dRight
+        let rightEnd = y1 - a.y * aRight
+        move(to: Point(x: x1, y: (rightStart + rightEnd) / 2))
+        corner(
+            at: Point(x: x1, y: y1),
+            along: Point(x: 0, y: -1),
+            across: Point(x: -1, y: 0),
+            radii: (a.y, a.x),
+            reach: (aRight, aTop)
+        )
+        corner(
+            at: Point(x: x0, y: y1),
+            along: Point(x: 1, y: 0),
+            across: Point(x: 0, y: -1),
+            radii: (b.x, b.y),
+            reach: (bTop, bLeft)
+        )
+        corner(
+            at: Point(x: x0, y: y0),
+            along: Point(x: 0, y: 1),
+            across: Point(x: 1, y: 0),
+            radii: (c.y, c.x),
+            reach: (cLeft, cBottom)
+        )
+        corner(
+            at: Point(x: x1, y: y0),
+            along: Point(x: -1, y: 0),
+            across: Point(x: 0, y: 1),
+            radii: (d.x, d.y),
+            reach: (dBottom, dRight)
+        )
+        close()
+    }
+
+    /// A line along the incoming side to where the corner at `k` starts,
+    /// then its three cubics. `along` points from `k` back up the incoming
+    /// side and `across` from `k` along the outgoing one; `radii` and
+    /// `reach` are the corner's radius and reach on each of those sides. A
+    /// square corner is a line to `k`.
+    private mutating func corner(
+        at k: Point,
+        along: Point,
+        across: Point,
+        radii: (along: Double, across: Double),
+        reach: (along: Double, across: Double)
+    ) {
+        guard radii.along > 0, radii.across > 0 else {
+            line(to: k)
+            return
+        }
+        func p(_ u: Double, _ v: Double) -> Point {
+            k + along * (u * radii.along) + across * (v * radii.across)
+        }
+        typealias C = ContinuousCorner
+        let first = C.outer(reach.along)
+        let last = C.outer(reach.across)
+        line(to: p(first.start, 0))
+        curve(to: p(C.end.along, C.end.across), control1: p(first.control1, 0), control2: p(first.control2, 0))
+        curve(
+            to: p(C.end.across, C.end.along),
+            control1: p(C.control.along, C.control.across),
+            control2: p(C.control.across, C.control.along)
+        )
+        curve(to: p(0, last.start), control1: p(0, last.control2), control2: p(0, last.control1))
     }
 }
 

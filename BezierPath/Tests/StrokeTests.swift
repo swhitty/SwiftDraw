@@ -334,25 +334,3 @@ struct StrokeTests {
         SVGOutput.write(offset, to: "offset/\(fixture.name)")
     }
 }
-
-#if canImport(CoreGraphics)
-extension CGLineCap {
-    init(_ cap: BezierPath.LineCap) {
-        switch cap {
-        case .butt: self = .butt
-        case .round: self = .round
-        case .square: self = .square
-        }
-    }
-}
-
-extension CGLineJoin {
-    init(_ join: BezierPath.LineJoin) {
-        switch join {
-        case .miter: self = .miter
-        case .round: self = .round
-        case .bevel: self = .bevel
-        }
-    }
-}
-#endif

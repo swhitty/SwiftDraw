@@ -1,13 +1,13 @@
 # SwiftDrawBezierPath
 
 Pure-Swift arcs, stroke outlines, boolean operations, hit testing and winding for SwiftDraw, vendored from
-[swift-bezier-path](https://github.com/swhitty/BezierPath) at `7d64820` on `main` ("Give every Swift file the zlib
-header").
+[swift-bezier-path](https://github.com/swhitty/BezierPath) at `2bb5785` on `main` ("Bring back the CoreGraphics
+conversion table").
 
 Only the files these operations need are copied: `BezierPath`, its arcs, curves, bounds, intersections, winding,
-contour nesting, reorientation, stroking and booleans, with the line graph, sweep and radix sort they use, and
-`SegmentContainer`, which lets them read any container of segments. Warps, fitting, dashing, measuring, clipping and
-the rest are left out, and so is `LibmShim.swift`, which only bare-metal Embedded Swift needs (and which would need
+contour nesting, reorientation, stroking, booleans and measuring, with the line graph, sweep and radix sort they use,
+`SegmentContainer`, which lets them read any container of segments, and the CoreGraphics conversions, which compile
+only where CoreGraphics exists. Warps, fitting, dashing, clipping and the rest are left out, and so is `LibmShim.swift`, which only bare-metal Embedded Swift needs (and which would need
 the `Extern` feature).
 
 Upstream's tests of those files are copied into `Tests` and run as `SwiftDrawBezierPathTests`, with the SVG
@@ -26,12 +26,12 @@ They keep upstream's headers and differ from upstream only in that:
 - The tests import `SwiftDrawBezierPath`, name it in place of the `BezierPath::` module selector (Swift 6.4 only),
   and their cross-checks against BezierKit compile only where it can be
   imported, which in SwiftDraw is nowhere: SwiftDraw has no package dependencies. Their cross-checks against
-  CoreGraphics still run on Apple platforms, through upstream's `BezierPath+CoreGraphics.swift`, which is copied into
-  the tests' support rather than the library.
+  CoreGraphics still run on Apple platforms.
 - `@inlinable` is dropped from the `SegmentContainer` conformances of standard-library types, which can't inline a
   `package` type's members.
 - `swift format` has been run on them.
-- `vendor.patch` is applied: about 30 lines added in the sources and 25 in the tests, so they build with Swift 6.2
+- `vendor.patch` is applied: about 35 lines added and 100 removed in the sources, and 30 added and 60 removed in the
+  tests, so they build with Swift 6.2
   and later on every platform SwiftDraw supports, where upstream needs Swift 6.4 and the OS releases of 2026.
   - `InlineArray<n, Element>` becomes `FixedArray<Element>`, given its count when it is made: an `InlineArray`'s count
     is a generic value, which needs macOS 26 on every compiler. `SmallParameters`, which holds one, is no longer
@@ -40,6 +40,8 @@ They keep upstream's headers and differ from upstream only in that:
   - `BezierPath` no longer conforms to `Iterable` (Swift 6.4 and macOS 27), and keeps its `==` without conforming to
     `Equatable`, which only copyable types can before Swift 6.4. The tests loop over `segmentArray` instead, a copy
     of the segments from `Tests/Compatibility`.
+  - `PathMeasure` loses trimming (`trimmed(fromDistance:toDistance:)` and `trimmed(from:to:)`), which needs the
+    cutting code that isn't copied.
   - Tests of what isn't copied (`InlineArray`'s conformance, dashing, trimming, rounding corners and `PathProjector`)
     are removed. `IntersectionTests` guards its BezierKit checks as above, and `StrokeTests` and `WindingTests` guard
     their CoreGraphics checks with `canImport(CoreGraphics)`, so the tests also run on Linux, Windows and Android.
