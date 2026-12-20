@@ -32,7 +32,8 @@ import SwiftDrawDOM
 import Testing
 
 /// Every run of a `<text>` is drawn with its own style, one after another on the line.
-/// Advances are measured with `Builder.makeAdvance`, which is 0 where CoreText is unavailable.
+/// Advances are measured with `Builder.makeAdvance`: without CoreText, from installed TrueType fonts, or 0 when
+/// there are none.
 struct LayerTreeTextRunTests {
 
     struct Run: Equatable {

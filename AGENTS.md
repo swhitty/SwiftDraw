@@ -6,7 +6,7 @@ Guidance for coding agents working in this repository.
 
 - `DOM/` — `SwiftDrawDOM`: XML/SVG parser producing DOM types. Tests in `DOM/Tests`.
 - `SwiftDraw/` — the library: DOM → `LayerTree` → renderers (`Renderer/`: CoreGraphics, Swift code generation, SF Symbols), plus SwiftUI/UIKit/AppKit API. Tests in `SwiftDraw/Tests`.
-- `WOFF/` — `SwiftDrawWOFF`: WOFF and WOFF2 font decoding, vendored from swift-woff2 and reached only through `WOFFDecoder`. Tests in `SwiftDraw/Tests/WOFF`, where the font fixtures are.
+- `WOFF/` — `SwiftDrawWOFF`: swift-woff2 vendored at `package` access (`WOFF/VENDORED.md` says which commit and what was changed). WOFF and WOFF2 decoding goes through `WOFFDecoder` (Apple platforms only); `FontFace` reads TrueType fonts' metrics, glyphs and outlines on every platform, and gives SF Symbol export text outlines where there is no CoreText (`SwiftDraw/Sources/Utilities/TrueTypeText.swift`). Tests in `SwiftDraw/Tests/WOFF`, where the font fixtures are.
 - `CommandLine/` — the `swiftdrawcli` executable (SVG → PNG/PDF/JPEG/Swift/SF Symbol).
 - `Samples.bundle/` — sample SVGs covering supported features; used for rendering comparisons.
 - `Tools/swiftdraw-diff/` — dev-only package that compares SwiftDraw's rendering with WebKit and resvg (see below). Not part of the main package.
