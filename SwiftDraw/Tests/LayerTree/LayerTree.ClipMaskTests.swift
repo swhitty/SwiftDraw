@@ -638,6 +638,8 @@ struct LayerTreeClipMaskTests {
         #expect(builder.measurement.steps == LayerTree.Builder.MeasurementBudget.maxSteps)
     }
 
+    // WASI (wasip1) has no threads
+    #if canImport(Dispatch)
     @Test
     func clipPathChainFitsASmallSecondaryThreadStack() throws {
         // each nested clip-path costs native stack: the chain is cut at ReferenceGuard.maxDepth
@@ -664,6 +666,7 @@ struct LayerTreeClipMaskTests {
         #expect(done.wait(timeout: .now() + 30) == .success)
         #expect(!fills(result).isEmpty)
     }
+    #endif
 
     private func findLayer(in layer: LayerTree.Layer, where predicate: (LayerTree.Layer) -> Bool) -> LayerTree.Layer? {
         if predicate(layer) { return layer }
