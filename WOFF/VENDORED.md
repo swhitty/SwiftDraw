@@ -13,12 +13,15 @@ reader (`SFNTReader`) is a non-escapable `Span`.
 | `Sources/WOFF/*.swift` | `WOFF/Sources/*.swift` |
 | `Sources/FontFace/*.swift` | `WOFF/Sources/FontFace/*.swift` |
 | `Sources/FontCache.swift` | `WOFF/Sources/FontCache.swift` |
+| `Sources/CZlib` | `WOFF/CZlib` |
+| `Sources/CBrotli` | `WOFF/CBrotli` |
+
+`CZlib` and `CBrotli` are system-library targets that link the system's zlib and Brotli, on Linux only. `Package.swift`
+declares them as swift-woff2's does.
 
 Left out:
 
 - `Sources/Font+Loading.swift`, `Sources/UIFont+Loading.swift` and `Sources/NSFont+Loading.swift`
-- `Sources/CZlib` and `Sources/CBrotli`, the Linux system-library targets for zlib and Brotli. SwiftDraw adds no
-  system dependency: WOFF and WOFF2 decoding is only for platforms with Compression.
 
 ## Local changes
 
@@ -31,17 +34,9 @@ Left out:
 
    `FontCache.swift` has no `public` declarations upstream; change 5 makes it `package`.
 
-2. `Data+Zlib.swift` and `Data+Brotli.swift`: each `os(Linux)` condition also requires the system library, so that
-   without the `CZlib` and `CBrotli` targets those paths compile out and decompression throws, as on other platforms
-   without Compression:
-   - `#elseif os(Linux)` → `#elseif os(Linux) && canImport(CZlib)` (`canImport(CBrotli)` in `Data+Brotli.swift`),
-     both for the import and in `decompressZlib`/`decompressBrotli`
-   - `#if os(Linux) && !canImport(Compression)` → `#if os(Linux) && canImport(CZlib) && !canImport(Compression)`
-     (`canImport(CBrotli)` in `Data+Brotli.swift`)
-
-   On Apple platforms nothing changes. Elsewhere `WOFF` and `WOFF2` still compile and `FontCache` decodes through
-   them, so a WOFF font whose tables are all stored uncompressed decodes, while any other WOFF or WOFF2 font throws
-   and is skipped.
+2. `WOFF.swift` and `WOFF2.swift` refuse a font that says it decompresses to more than 100 times the size of its
+   file, with `canDecompress(toSize:)` in `Data+Bounds.swift`: a few kilobytes could otherwise take gigabytes of
+   memory. This could also go upstream.
 
 3. `FontFace/FontFace.swift`, the initializers that went through `FontCache.shared`:
    - `init(data:)` calls `try self.init(sfnt: Self.decodeSFNT(data))`, uncached.
@@ -93,8 +88,8 @@ swift-woff2's `Tests/FontFace/*.swift` are copied to `SwiftDraw/Tests/WOFF/FontF
 
 1. `@testable import WOFF2` → `@testable import SwiftDrawWOFF`.
 2. In `FontFaceTests.swift`, `TrueType fonts report TrueType outlines` (its arguments include a WOFF2 file),
-   `reads WOFF and WOFF2` and `WOFF2 reads the same glyphs as its TTF` are wrapped in `#if canImport(Compression)`,
-   since SwiftDraw decodes WOFF and WOFF2 only there.
+   `reads WOFF and WOFF2` and `WOFF2 reads the same glyphs as its TTF` are wrapped in
+   `#if canImport(Compression) || os(Linux)`, since SwiftDraw decodes WOFF and WOFF2 only there.
 3. Whatever reads outlines is wrapped in `#if !canImport(CoreText)`, like the code it tests (change 4): in
    `FontFaceTests.swift` the outline tests, the `#expect` lines that compare outlines, and the `Bounds`,
    `outline(for:)` and `GlyphOutline` helpers; in `FontFaceMalformedTests.swift` the outline reads and the
@@ -108,7 +103,7 @@ swift-woff2's `Tests/FontFace/*.swift` are copied to `SwiftDraw/Tests/WOFF/FontF
 
 ## Re-syncing
 
-1. Delete the copied files (everything in `WOFF/Sources`), and copy the files above from the
+1. Delete the copied files (everything in `WOFF/Sources`, `WOFF/CZlib` and `WOFF/CBrotli`), and copy the files above from the
    new swift-woff2 commit.
 2. Apply the `public` → `package` rewrite (change 1) and re-apply changes 2 to 6.
 3. Copy `Tests/FontFace/*.swift` to `SwiftDraw/Tests/WOFF/FontFace` and re-apply the test changes.

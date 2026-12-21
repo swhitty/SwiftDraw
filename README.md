@@ -147,7 +147,13 @@ SVGFonts.default = SVGFonts([
 ])
 ```
 
-Embedded fonts win over a mapping. Set `SVGFonts.default` once at launch, or pass `fonts:` to `SVG`, `SVGView` or `AsyncSVGView` for one SVG. On Linux, Windows and Android, WOFF and WOFF2 fonts are skipped, and text whose families are neither mapped nor installed uses the `serif` mapping.
+Embedded fonts win over a mapping. Set `SVGFonts.default` once at launch, or pass `fonts:` to `SVG`, `SVGView` or `AsyncSVGView` for one SVG. WOFF and WOFF2 fonts load on Apple platforms and Linux, and are skipped elsewhere. On Linux, Windows and Android, text whose families are neither mapped nor installed uses the `serif` mapping.
+
+On Linux, SwiftDraw decodes WOFF and WOFF2 fonts with the system zlib and Brotli libraries, so install their headers before building:
+
+```bash
+apt-get install -y zlib1g-dev libbrotli-dev
+```
 
 ### Diagnostics
 

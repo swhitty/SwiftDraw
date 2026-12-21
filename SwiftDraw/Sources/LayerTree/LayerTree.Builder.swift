@@ -983,7 +983,7 @@ extension LayerTree.Builder {
                 if mime == "font/truetype" || format == "truetype" {
                     return .truetype(data)
                 } else if mime == "font/woff" || format == "woff" || mime == "font/woff2" || format == "woff2" {
-                    // decoded once through the cache shared with mapped fonts; decompressing needs Compression
+                    // decoded once through the cache shared with mapped fonts; not on Windows, Android or Wasm
                     return try .truetype(FontCache.shared.sfnt(for: .data(data)))
                 } else {
                     throw LayerTree.Error.invalid("unsupported font: \(mime)")

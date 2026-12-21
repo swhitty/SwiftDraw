@@ -249,7 +249,8 @@ struct WOFF2 {
 
         guard
             let range = data.byteRange(offset: compressedDataOffset, length: header.totalCompressedSize),
-            let totalSfntSize = Int(exactly: header.totalSfntSize)
+            let totalSfntSize = Int(exactly: header.totalSfntSize),
+            data.canDecompress(toSize: UInt64(header.totalSfntSize))
         else {
             throw WOFF2Error.invalidCompressedData
         }

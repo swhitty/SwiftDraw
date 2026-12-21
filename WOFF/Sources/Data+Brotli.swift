@@ -33,7 +33,7 @@ import Foundation
 
 #if canImport(Compression)
 import Compression
-#elseif os(Linux) && canImport(CBrotli)
+#elseif os(Linux)
 import CBrotli
 #endif
 
@@ -46,7 +46,7 @@ extension Data {
     func decompressBrotli(decompressedSize: Int) throws(BrotliError) -> Data {
         #if canImport(Compression)
         return try _decompressBrotliCompression(decompressedSize: decompressedSize)
-        #elseif os(Linux) && canImport(CBrotli)
+        #elseif os(Linux)
         return try _decompressBrotliSystem(decompressedSize: decompressedSize)
         #else
         throw .decompressionFailed
@@ -134,7 +134,7 @@ extension Data {
     }
     #endif
 
-    #if os(Linux) && canImport(CBrotli) && !canImport(Compression)
+    #if os(Linux) && !canImport(Compression)
     private func _decompressBrotliSystem(decompressedSize: Int) throws(BrotliError) -> Data {
         var decompressedData = Data(count: decompressedSize)
         var actualSize = decompressedSize

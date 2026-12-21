@@ -19,6 +19,10 @@ container run $TTY \
   "swift:$SWIFT_VERSION" \
   /bin/sh -c '
     set -e
+    # the 6.4 image has the headers SwiftDraw decodes WOFF and WOFF2 with; the older ones have no Brotli
+    [ -f /usr/include/zlib.h ] && [ -f /usr/include/brotli/decode.h ] || {
+      apt-get update -qq && apt-get install -y -qq zlib1g-dev libbrotli-dev
+    } >/dev/null
     mkdir /tmp/src
     tar -C /SwiftDraw --exclude=./.git --exclude="*/.build" --exclude=./.build -cf - . | tar -C /tmp/src -xf -
     exec /usr/bin/swift test --package-path /tmp/src --scratch-path /tmp/build "$@"
