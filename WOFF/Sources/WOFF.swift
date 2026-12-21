@@ -181,6 +181,11 @@ struct WOFF {
 
     private static func decompressTables(from data: Data, tables: [TableDirectoryEntry], flavor: UInt32) throws -> Data
     {
+        // Tables can share the same compressed data, so it is their total that is limited
+        guard data.canDecompress(toSize: tables.reduce(0) { $0 + UInt64($1.origLength) }) else {
+            throw WOFFError.invalidCompressedData
+        }
+
         // First, decompress all tables and collect their data
         var tableDataMap: [(entry: TableDirectoryEntry, data: Data)] = []
 

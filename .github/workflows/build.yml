@@ -98,6 +98,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+      - name: Install zlib and Brotli
+        run: apt-get update && apt-get install -y zlib1g-dev libbrotli-dev
       - name: Version
         run: swift --version
       - name: Build
@@ -113,6 +115,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+      - name: Install zlib and Brotli
+        run: apt-get update && apt-get install -y zlib1g-dev libbrotli-dev
       - name: Version
         run: swift --version
       - name: Build
@@ -128,6 +132,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+      - name: Install zlib and Brotli
+        run: apt-get update && apt-get install -y zlib1g-dev libbrotli-dev
       - name: Version
         run: swift --version
       - name: Build

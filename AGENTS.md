@@ -26,7 +26,7 @@ The library is cross-platform: CI builds and tests on macOS, Linux (Swift 6.2 an
 ./container-run-tests.sh
 ```
 
-It runs `swift test` in a `swift:6.4` container (Apple's `container` tool, as CI's `linux_swift_6_4` job) and passes extra arguments on, e.g. `--filter SVGHostileTests`. CI also builds with Swift 6.2, whose type checker fails on some code 6.4 accepts (for example a `@Test(arguments:)` array of tuples without an explicit type), so run that too when you add tests or generic code:
+SwiftDraw decodes WOFF and WOFF2 on Linux with the system zlib and Brotli, so building it there needs `zlib1g-dev` and `libbrotli-dev`; the script installs them when the image has none. The script runs `swift test` in a `swift:6.4` container (Apple's `container` tool, as CI's `linux_swift_6_4` job) and passes extra arguments on, e.g. `--filter SVGHostileTests`. CI also builds with Swift 6.2, whose type checker fails on some code 6.4 accepts (for example a `@Test(arguments:)` array of tuples without an explicit type), so run that too when you add tests or generic code:
 
 ```bash
 SWIFT_VERSION=6.2 ./container-run-tests.sh

@@ -167,8 +167,8 @@ struct FontFaceTests {
         #expect(layout.missing.isEmpty)
     }
 
-    // SwiftDraw decodes WOFF and WOFF2 only where there is Compression
-    #if canImport(Compression)
+    // SwiftDraw decodes WOFF and WOFF2 with Compression, or with zlib and Brotli on Linux
+    #if canImport(Compression) || os(Linux)
     @Test(arguments: ["Roboto-Regular.ttf", "Roboto-Regular.woff2", "Silkscreen-Regular.ttf"])
     func `TrueType fonts report TrueType outlines`(name: String) throws {
         #expect(try FontFace.load(name).outlineFormat == .trueType)
@@ -188,8 +188,8 @@ struct FontFaceTests {
         #endif
     }
 
-    // SwiftDraw decodes WOFF and WOFF2 only where there is Compression
-    #if canImport(Compression)
+    // SwiftDraw decodes WOFF and WOFF2 with Compression, or with zlib and Brotli on Linux
+    #if canImport(Compression) || os(Linux)
     @Test(arguments: ["Roboto-Regular.woff", "Roboto-Regular.woff2", "Silkscreen-Regular.woff2"])
     func `reads WOFF and WOFF2`(name: String) throws {
         let font = try FontFace.load(name)

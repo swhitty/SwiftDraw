@@ -57,8 +57,8 @@ import Synchronization
 /// The SVG's own `@font-face` rules win over a mapping. Font files are read and decoded once, through a cache
 /// shared by every configuration and by `@font-face` fonts, the first time one of their faces is used.
 ///
-/// TrueType and OpenType fonts load on every platform; WOFF and WOFF2 fonts only where `Compression` is available
-/// (Apple platforms). Without CoreText (Linux, Windows, Android), SF Symbol export outlines text only from fonts
+/// TrueType and OpenType fonts load on every platform; WOFF and WOFF2 fonts only on Apple platforms and Linux.
+/// Without CoreText (Linux, Windows, Android), SF Symbol export outlines text only from fonts
 /// with TrueType outlines (`glyf`), not CFF, and an installed font is found only in the system's font directories.
 /// Text none of whose families is found there falls back to the `serif` mapping, then `sans-serif` and `monospace`.
 public final class SVGFonts: Sendable {
@@ -168,8 +168,8 @@ public final class SVGFonts: Sendable {
         }
     }
 
-    /// Where one face of a font is: a TrueType or OpenType font, or a WOFF or WOFF2 font where `Compression` is
-    /// available. Nothing is read until the face is first used; its family, weight and style are read from the font.
+    /// Where one face of a font is: a TrueType or OpenType font, or a WOFF or WOFF2 font on Apple platforms and
+    /// Linux. Nothing is read until the face is first used; its family, weight and style are read from the font.
     public enum Face: Hashable, Sendable {
         /// A font file, read the first time the face is used.
         case file(URL)

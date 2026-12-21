@@ -30,13 +30,29 @@ let package = Package(
         ),
         .target(
             name: "SwiftDrawWOFF",
-            // for Mutex, in the vendored FontCache
-            dependencies: ["SwiftDrawDOM"],
+            dependencies: [
+                // for Mutex, in the vendored FontCache
+                "SwiftDrawDOM",
+                // to decode WOFF and WOFF2 where there is no Compression framework
+                .target(name: "CZlib", condition: .when(platforms: [.linux])),
+                .target(name: "CBrotli", condition: .when(platforms: [.linux])),
+            ],
             path: "WOFF/Sources",
             // as swift-woff2's own target: its font reader is a non-escapable span
             swiftSettings: .upcomingFeatures + [
                 .enableExperimentalFeature("Lifetimes")
             ]
+        ),
+        .systemLibrary(
+            name: "CZlib",
+            path: "WOFF/CZlib",
+            providers: [.apt(["zlib1g-dev"])]
+        ),
+        .systemLibrary(
+            name: "CBrotli",
+            path: "WOFF/CBrotli",
+            pkgConfig: "libbrotlidec",
+            providers: [.apt(["libbrotli-dev"])]
         ),
         .target(
             name: "SwiftDrawBezierPath",

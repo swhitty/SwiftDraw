@@ -51,6 +51,12 @@ extension Data {
         }
         return offset..<(offset + length)
     }
+
+    /// Whether a font this size could decompress to `size` bytes. A few kilobytes can decompress to gigabytes, so
+    /// more than 100 times the size of the file is refused, as Google's woff2 does; fonts reach about 5 times.
+    func canDecompress(toSize size: UInt64) -> Bool {
+        size <= UInt64(count) * 100
+    }
 }
 
 /// The offset of the next sfnt table after one of `length` bytes at `offset`, padded to

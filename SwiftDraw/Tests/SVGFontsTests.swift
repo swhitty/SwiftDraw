@@ -308,7 +308,7 @@ struct SVGFontsTests {
         #expect(try fonts(body, fonts: mapped) == [[.synthesized(.truetype(roboto), [.bold, .oblique])]])
     }
 
-    #if canImport(Compression)
+    #if canImport(Compression) || os(Linux)
     @Test
     func woff2FaceIsDecoded() throws {
         let woff2 = try Data(contentsOf: Bundle.test.url(forResource: "Roboto-Regular.woff2"))
@@ -323,7 +323,7 @@ struct SVGFontsTests {
     }
     #else
     @Test
-    func woff2FaceIsSkippedWithoutCompression() throws {
+    func woff2FaceIsSkippedWhereItCannotBeDecompressed() throws {
         let woff2 = try Data(contentsOf: Bundle.test.url(forResource: "Roboto-Regular.woff2"))
         let mapped = SVGFonts([.name("Brand"): [.data(woff2), .data(roboto)]])
         #expect(try fonts(#"<text font-family="Brand">a</text>"#, fonts: mapped) == [[.truetype(roboto)]])

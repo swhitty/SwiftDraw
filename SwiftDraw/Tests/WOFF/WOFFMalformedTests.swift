@@ -29,7 +29,7 @@
 //  3. This notice may not be removed or altered from any source distribution.
 //
 
-#if canImport(Compression)
+#if canImport(Compression) || os(Linux)
 import Foundation
 import Testing
 @testable import SwiftDrawWOFF
@@ -66,6 +66,30 @@ struct WOFFMalformedTests {
 
         #expect(throws: WOFFError.invalidCompressedData) {
             try WOFF(data: font.data)
+        }
+    }
+
+    @Test
+    func WOFF_rejects_tables_that_expand_too_far() {
+        // tables that share the same data, none of them more than 100 times the size of the file
+        var font = WOFFFile(numTables: 3)
+        for _ in 0..<3 {
+            font.table(offset: 104, compLength: 4, origLength: 5000)
+        }
+        font.bytes += [0, 0, 0, 0]
+
+        #expect(throws: WOFFError.invalidCompressedData) {
+            try WOFF(data: font.data)
+        }
+    }
+
+    @Test(arguments: [0xFFFF_FFFF, 0x4000_0000, 100_000] as [UInt32])
+    func WOFF2_rejects_size_it_cannot_expand_to(_ size: UInt32) {
+        var font = WOFF2File(tables: [.plain(tag: 1, length: 4)], stream: [0, 0, 0, 0])
+        font.totalSfntSize = size
+
+        #expect(throws: WOFF2Error.invalidCompressedData) {
+            try WOFF2(data: font.data)
         }
     }
 
@@ -201,6 +225,7 @@ private struct WOFF2File {
     var tables: [Table]
     var stream: [UInt8]
     var totalCompressedSize: UInt32?
+    var totalSfntSize: UInt32?
 
     var data: Data {
         var directory: [UInt8] = []
@@ -218,7 +243,9 @@ private struct WOFF2File {
 
         var bytes = bigEndian(UInt32(0x774F_4632)) + bigEndian(UInt32(0x0001_0000)) + bigEndian(UInt32(0))
         bytes += bigEndian(UInt16(tables.count)) + bigEndian(UInt16(0))
-        bytes += bigEndian(UInt32(stream.count)) + bigEndian(totalCompressedSize ?? UInt32(compressed.count))
+        bytes +=
+            bigEndian(totalSfntSize ?? UInt32(stream.count))
+            + bigEndian(totalCompressedSize ?? UInt32(compressed.count))
         bytes += [UInt8](repeating: 0, count: 24)
         return Data(bytes + directory + compressed)
     }
