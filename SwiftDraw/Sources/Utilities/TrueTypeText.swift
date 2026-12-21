@@ -78,22 +78,15 @@ enum TrueTypeText {
         _ text: String,
         with attributes: LayerTree.TextAttributes
     ) -> (runs: [LayerTree.Builder.ShapedRun], usage: [FaceUsage]) {
-        let faces = makeFaces(for: attributes)
-        guard !faces.isEmpty else { return ([], []) }
+        var faces = Faces(for: attributes)
+        guard let first = faces.first else { return ([], []) }
         var runs = [LayerTree.Builder.ShapedRun]()
         var usage = [FaceUsage]()
         var x = LayerTree.Float(0)
         var index = 0
         for scalar in text.unicodeScalars {
-            var face = faces[0]
-            var glyph: GlyphID?
-            for candidate in faces {
-                if let found = candidate.glyphs.glyph(for: scalar) {
-                    face = candidate
-                    glyph = found
-                    break
-                }
-            }
+            let face = faces.first { $0.glyphs.glyph(for: scalar) != nil } ?? first
+            let glyph = face.glyphs.glyph(for: scalar)
             let scale = attributes.size / LayerTree.Float(face.glyphs.unitsPerEm)
             let advance = LayerTree.Float(face.glyphs.advance(of: glyph ?? .notdef)) * scale
             let shaped = LayerTree.Builder.ShapedGlyph(
@@ -122,8 +115,8 @@ enum TrueTypeText {
         at point: LayerTree.Point,
         with attributes: LayerTree.TextAttributes
     ) -> LayerTree.Path? {
-        let faces = makeFaces(for: attributes)
-        guard !faces.isEmpty else { return nil }
+        var faces = Faces(for: attributes)
+        guard faces.first != nil else { return nil }
         let path = LayerTree.Path()
         for run in makeShapedText(text, with: attributes) {
             guard let face = faces.first(where: { $0.name == run.fontName }) else { continue }
@@ -143,7 +136,7 @@ enum TrueTypeText {
 
     /// The outlines of a run of glyphs at their positions; nil when its font is not found
     static func makePath(for run: LayerTree.GlyphRun) -> LayerTree.Path? {
-        let faces = makeFaces(for: run.attributes)
+        var faces = Faces(for: run.attributes)
         guard let face = faces.first(where: { $0.name == run.fontName }) else { return nil }
         let path = LayerTree.Path()
         for (glyph, position) in zip(run.glyphs, run.positions) {
@@ -247,32 +240,67 @@ struct TrueTypeFace: GlyphFace {
 
 extension TrueTypeText {
 
-    /// The faces to draw `attributes` with, in order: each of its fonts from the first source that has
-    /// it, then each source's fallbacks
-    static func makeFaces(for attributes: LayerTree.TextAttributes) -> [Face] {
-        sources.withLock { sources in
-            var faces = [Face]()
-            func append(_ face: (any GlyphFace)?, isFallback: Bool) {
-                guard let face, !faces.contains(where: { $0.name == face.name }) else { return }
-                faces.append(Face(glyphs: face, isFallback: isFallback))
+    /// The faces to draw a text with, in order: each of its fonts from the first source that has it, its fallback
+    /// fonts in the same way, then each source's fallbacks. The fallbacks are looked for only once a character
+    /// needs them.
+    struct Faces {
+        private let attributes: LayerTree.TextAttributes
+        private let own: [Face]
+        private lazy var fallbacks = sources.withLock { sources in
+            TrueTypeText.makeFaces(attributes.fallbackFonts, isFallback: true, with: attributes, from: &sources)
+                + sources.indices.flatMap { index in
+                    sources[index].fallbackFaces().map { Face(glyphs: $0, isFallback: true) }
+                }
+        }
+
+        init(for attributes: LayerTree.TextAttributes) {
+            self.attributes = attributes
+            self.own = sources.withLock { sources in
+                TrueTypeText.makeFaces(attributes.font, isFallback: false, with: attributes, from: &sources)
             }
-            for font in attributes.font {
-                for index in sources.indices {
-                    if let face = sources[index].face(
-                        for: font,
-                        weight: attributes.weight,
-                        isItalic: attributes.isItalic
-                    ) {
-                        append(face, isFallback: false)
-                        break
-                    }
+        }
+
+        var first: Face? {
+            mutating get { own.first ?? fallbacks.first }
+        }
+
+        mutating func first(where predicate: (Face) -> Bool) -> Face? {
+            own.first(where: predicate) ?? fallbacks.first(where: predicate)
+        }
+    }
+
+    /// Each of `fonts` from the first source that has it
+    private static func makeFaces(
+        _ fonts: [LayerTree.TextAttributes.Font],
+        isFallback: Bool,
+        with attributes: LayerTree.TextAttributes,
+        from sources: inout [any FontSource]
+    ) -> [Face] {
+        fonts.compactMap { font in
+            for index in sources.indices {
+                if let face = sources[index].face(
+                    for: font,
+                    weight: attributes.weight,
+                    isItalic: attributes.isItalic
+                ) {
+                    return Face(glyphs: face, isFallback: isFallback)
                 }
             }
-            for index in sources.indices {
-                sources[index].fallbackFaces().forEach { append($0, isFallback: true) }
-            }
-            return faces
+            return nil
         }
+    }
+
+    /// Says which families of the text have no font, when it can't be drawn
+    static func warnMissingFonts(for attributes: LayerTree.TextAttributes) {
+        func name(_ font: LayerTree.TextAttributes.Font) -> String {
+            switch font {
+            case .name(let name), .postScript(let name): return "'\(name)'"
+            case .synthesized(let font, _): return name(font)
+            case .truetype: return "an embedded font"
+            }
+        }
+        let names = attributes.font.map(name).joined(separator: ", ")
+        LogSink.warning("text not drawn: no TrueType font found for \(names). Install a font or map one with SVGFonts.")
     }
 
     /// The sources fonts are looked for in, in order
@@ -352,18 +380,26 @@ struct SystemFonts: FontSource {
         #endif
     }
 
-    /// An installed font, read once for its names, weight and slant
+    /// An installed font, read once for its names, width, weight and slant
     struct Entry {
         var path: String
         var names: Set<String>
+        /// how far it is from the normal width
+        var widthDistance: Int
         var weight: Int
         var isItalic: Bool
     }
 
+    /// where to look for fonts, in order
+    private let directories: [String]
     /// installed fonts, found on first use
     private var entries: [Entry]?
     /// fonts read by path, or nil when they could not be read
     private var loaded = [String: FontFace?]()
+
+    init(directories: [String] = Self.directories) {
+        self.directories = directories
+    }
 
     mutating func face(for font: LayerTree.TextAttributes.Font, weight: Int, isItalic: Bool) -> (any GlyphFace)? {
         switch font {
@@ -394,7 +430,7 @@ struct SystemFonts: FontSource {
         return faces
     }
 
-    /// The installed face of the first of `families` found, nearest in weight and slant
+    /// The installed face of the first of `families` found, nearest the normal width, then in weight and slant
     private mutating func face(families: [String], weight: Int, isItalic: Bool) -> TrueTypeFace? {
         let entries = loadEntries()
         for family in families.map({ $0.lowercased() }) {
@@ -409,8 +445,8 @@ struct SystemFonts: FontSource {
         return nil
     }
 
-    private static func distance(_ entry: Entry, weight: Int, isItalic: Bool) -> Int {
-        abs(entry.weight - weight) + (entry.isItalic == isItalic ? 0 : 1000)
+    private static func distance(_ entry: Entry, weight: Int, isItalic: Bool) -> (Int, Int) {
+        (entry.widthDistance, abs(entry.weight - weight) + (entry.isItalic == isItalic ? 0 : 1000))
     }
 
     private mutating func load(_ path: String) -> TrueTypeFace? {
@@ -434,24 +470,50 @@ struct SystemFonts: FontSource {
     private mutating func loadEntries() -> [Entry] {
         if let entries { return entries }
         var entries = [Entry]()
-        for directory in Self.directories {
-            guard let enumerator = FileManager.default.enumerator(atPath: directory) else { continue }
-            var paths = [String]()
-            while let file = enumerator.nextObject() as? String {
-                let lowercased = file.lowercased()
-                if lowercased.hasSuffix(".ttf") || lowercased.hasSuffix(".otf") {
-                    paths.append(directory + "/" + file)
-                }
-            }
-            for path in paths.sorted() {
+        for directory in directories {
+            for path in Self.fontPaths(in: directory) {
                 // only the names are kept: the font is read again when it is drawn
                 guard let font = Self.readFont(at: path) else { continue }
                 let names = [font.familyName, font.fullName, font.postScriptName].compactMap { $0?.lowercased() }
-                entries.append(Entry(path: path, names: Set(names), weight: font.weight, isItalic: font.isItalic))
+                entries.append(
+                    Entry(
+                        path: path,
+                        names: Set(names),
+                        widthDistance: font.widthDistance,
+                        weight: font.weight,
+                        isItalic: font.isItalic
+                    )
+                )
             }
         }
         self.entries = entries
         return entries
+    }
+
+    /// The `.ttf` and `.otf` files in a directory and its subdirectories, sorted. Unlike `FileManager`'s enumerator,
+    /// it follows links to directories and enters mounted ones, as fonts are often added to a container.
+    static func fontPaths(in directory: String) -> [String] {
+        var paths = [String]()
+        // directories by their resolved path, so that a link to a parent ends
+        var visited = Set<String>()
+        func search(_ directory: String) {
+            let resolved = URL(fileURLWithPath: directory).resolvingSymlinksInPath().path
+            guard visited.insert(resolved).inserted,
+                let files = try? FileManager.default.contentsOfDirectory(atPath: directory)
+            else { return }
+            for file in files.sorted() {
+                let path = directory + "/" + file
+                var isDirectory: ObjCBool = false
+                guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) else { continue }
+                if isDirectory.boolValue {
+                    search(path)
+                } else if [".ttf", ".otf"].contains(where: file.lowercased().hasSuffix) {
+                    paths.append(path)
+                }
+            }
+        }
+        search(directory)
+        return paths.sorted()
     }
 }
 #endif

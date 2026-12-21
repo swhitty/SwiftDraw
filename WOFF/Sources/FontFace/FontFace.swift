@@ -61,8 +61,12 @@ package struct FontFace: Sendable {
     /// The height of lowercase letters such as x (`OS/2` `sxHeight`), in font units above the baseline; nil when the
     /// font has no `OS/2` table, or one before version 2
     package let xHeight: Int?
-    /// The `OS/2` weight class, from 100 (thin) to 900 (black); 400 when the font has no `OS/2` table
+    /// The `OS/2` weight class, from 100 (thin) to 900 (black); when the font has no `OS/2` table, 700 if `head` marks
+    /// it bold, otherwise 400
     package let weight: Int
+    /// The `OS/2` width class, from 1 (ultra-condensed) to 9 (ultra-expanded), where 5 is normal; when the font has no
+    /// `OS/2` table, 3 if `head` marks it condensed or 7 if extended, otherwise 5
+    package let width: Int
     /// Whether `OS/2` marks the font italic or oblique, or `head` marks it italic when there is no `OS/2`
     package let isItalic: Bool
     /// The typographic family name (name ID 16), or else the family name (name ID 1)
@@ -166,6 +170,8 @@ package struct FontFace: Sendable {
         let version2 = os2Table.flatMap {
             $0.count >= 90 && reader.uint16(at: $0.lowerBound) >= 2 ? $0.lowerBound : nil
         }
+        // head macStyle: bit 0 bold, bit 1 italic, bit 5 condensed, bit 6 extended
+        let macStyle = reader.uint16(at: head.lowerBound + 44)
         let fields = (
             unitsPerEm: reader.uint16(at: head.lowerBound + 18),
             // head indexToLocFormat: 1 for long loca offsets
@@ -180,11 +186,13 @@ package struct FontFace: Sendable {
             capHeight: version2.map { reader.int16(at: $0 + 88) },
             numberOfHMetrics: reader.uint16(at: hhea.lowerBound + 34),
             glyphCount: reader.uint16(at: maxp.lowerBound + 4),
-            // OS/2 usWeightClass
-            weight: os2.map { reader.uint16(at: $0.lowerBound + 4) } ?? 400,
-            // OS/2 fsSelection bit 0 ITALIC or bit 9 OBLIQUE, else head macStyle bit 1
-            isItalic: os2.map { reader.uint16(at: $0.lowerBound + 62) & 0x201 != 0 }
-                ?? (reader.uint16(at: head.lowerBound + 44) & 0x2 != 0),
+            // OS/2 usWeightClass, else head macStyle
+            weight: os2.map { reader.uint16(at: $0.lowerBound + 4) } ?? (macStyle & 0x1 != 0 ? 700 : 400),
+            // OS/2 usWidthClass, else head macStyle
+            width: os2.map { reader.uint16(at: $0.lowerBound + 6) }
+                ?? (macStyle & 0x20 != 0 ? 3 : macStyle & 0x40 != 0 ? 7 : 5),
+            // OS/2 fsSelection bit 0 ITALIC or bit 9 OBLIQUE, else head macStyle
+            isItalic: os2.map { reader.uint16(at: $0.lowerBound + 62) & 0x201 != 0 } ?? (macStyle & 0x2 != 0),
             characterMap: tables["cmap"].flatMap { Self.findCharacterMap(in: $0, reader: reader) },
             names: tables["name"].map { Self.readNames(in: $0, reader: reader) } ?? [:]
         )
@@ -218,6 +226,8 @@ package struct FontFace: Sendable {
         self.xHeight = fields.xHeight
         self.glyphCount = fields.glyphCount
         self.weight = fields.weight
+        // a class outside 1 to 9 is not a width
+        self.width = (1...9).contains(fields.width) ? fields.width : 5
         self.isItalic = fields.isItalic
         self.familyName = fields.names[16] ?? fields.names[1]
         self.fullName = fields.names[4]

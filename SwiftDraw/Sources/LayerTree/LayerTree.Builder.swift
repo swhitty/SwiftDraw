@@ -58,6 +58,29 @@ extension LayerTree {
         let activeClips = ActiveClipSet()
         // Bounds the elements visited measuring objectBoundingBox clips and mask regions (SD8).
         let measurement = MeasurementBudget()
+        #if !canImport(CoreText)
+        // The fallback fonts by weight and style, found once per document as every text asks for them.
+        private let fallbackFonts = FallbackFonts()
+        private final class FallbackFonts {
+            struct Key: Hashable {
+                var weight: Int
+                var style: DOM.FontStyle
+            }
+            var fonts = [Key: [LayerTree.TextAttributes.Font]]()
+        }
+
+        /// The fonts for text whose own families are not found: as with CoreText the default family, `serif`, then
+        /// `sans-serif` and `monospace`, each as `SVGFonts` maps it
+        func makeFallbackFonts(weight: Int, style: DOM.FontStyle) -> [LayerTree.TextAttributes.Font] {
+            let key = FallbackFonts.Key(weight: weight, style: style)
+            if let fonts = fallbackFonts.fonts[key] { return fonts }
+            let fonts = [DOM.FontFamily.Keyword.serif, .sansSerif, .monospace].flatMap {
+                makeFonts(with: .keyword($0), weight: weight, style: style)
+            }
+            fallbackFonts.fonts[key] = fonts
+            return fonts
+        }
+        #endif
 
         /// References nested deeper than this are dropped: each level costs native stack.
         static let maxReferenceDepth = 16
@@ -748,7 +771,7 @@ extension LayerTree.Builder {
             .create(from: state.fill.makeColor(), current: state.color)
             .withAlpha(state.fillOpacity).maybeNone()
 
-        return LayerTree.TextAttributes(
+        let attributes = LayerTree.TextAttributes(
             color: fill,
             font: state.fontFamily.flatMap { makeFonts(with: $0, weight: state.fontWeight, style: state.fontStyle) },
             size: state.fontSize,
@@ -757,6 +780,13 @@ extension LayerTree.Builder {
             anchor: state.textAnchor,
             baseline: state.alignmentBaseline ?? state.textBaseline
         )
+        #if canImport(CoreText)
+        return attributes
+        #else
+        var withFallback = attributes
+        withFallback.fallbackFonts = makeFallbackFonts(weight: state.fontWeight, style: state.fontStyle)
+        return withFallback
+        #endif
     }
 
     /// The fonts for a family. `resolving` holds the mapped families already being resolved, which are not
@@ -840,14 +870,17 @@ extension LayerTree.Builder {
         }
     }
 
-    /// The mapped faces that best match the weight and style, matched as `@font-face` faces are, with only the
-    /// bold or oblique they lack synthesized
+    /// The mapped faces nearest the normal width that best match the weight and style, matched as `@font-face`
+    /// faces are, with only the bold or oblique they lack synthesized
     func makeFonts(
         faces: [SVGFonts.LoadedFace],
         weight: Int,
         style: DOM.FontStyle
     ) -> [LayerTree.TextAttributes.Font] {
-        let faces = Self.matchFontFaces(faces, weight: weight, style: style, weights: \.weight, style: \.style)
+        // font-stretch, matched before the style and weight, is not supported: every text asks for the normal width
+        let widthDistance = faces.map(\.font.widthDistance).min()
+        let normalWidth = faces.filter { $0.font.widthDistance == widthDistance }
+        let faces = Self.matchFontFaces(normalWidth, weight: weight, style: style, weights: \.weight, style: \.style)
         return faces.map { face -> LayerTree.TextAttributes.Font in
             let synthesis = Self.makeFontSynthesis(
                 faceWeight: face.weight,
