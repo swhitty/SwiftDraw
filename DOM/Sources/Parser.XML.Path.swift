@@ -87,6 +87,9 @@ package extension XMLParser {
             return .line
         case .some(.moveRelative):
             return .lineRelative
+        case .some(.close), .some(.closeAlias):
+            // a close takes no arguments, so nothing repeats it
+            return nil
         default:
             return lastCommand
         }

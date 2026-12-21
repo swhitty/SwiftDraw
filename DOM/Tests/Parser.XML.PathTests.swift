@@ -193,6 +193,46 @@ struct ParserXMLPathTests {
         #expect(parseSegment("  z ") == .close)
     }
 
+    @Test(
+        .timeLimit(.minutes(1)),
+        arguments: [
+            "M0 0 L10 10 z 5",
+            "M0 0 L10 10 z5",
+            "M0 0 L10 10 Z 5",
+            "M0 0 L10 10 z x",
+            "M0 0 L10 10 z \n\t 5",
+        ]
+    )
+    func closeSegments_EndPathAtTextThatIsNotACommand(_ data: String) {
+        #expect(
+            parseSegments(data) == [
+                move(0, 0, .absolute),
+                line(10, 10, .absolute),
+                .close,
+            ]
+        )
+    }
+
+    @Test
+    func closeSegments_BeforeCommands() {
+        #expect(
+            parseSegments("M0 0 z z") == [
+                move(0, 0, .absolute),
+                .close,
+                .close,
+            ]
+        )
+
+        #expect(
+            parseSegments("M0 0 z M5 5 z") == [
+                move(0, 0, .absolute),
+                .close,
+                move(5, 5, .absolute),
+                .close,
+            ]
+        )
+    }
+
     @Test
     func path() throws {
         let node = ["d": "M 10 10 h 10 v 10 h -10 v -10"]
