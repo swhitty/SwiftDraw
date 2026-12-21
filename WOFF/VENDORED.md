@@ -79,6 +79,10 @@ Left out:
    `FontFace`'s own initializers stay uncached (change 3): SwiftDraw goes through `FontCache.shared` where it wants
    the cache.
 
+6. `FontFace/FontFace.swift` reads the style of a font without an `OS/2` table, such as macOS's Courier, from `head`'s
+   macStyle, as it already did for italic: `weight` is 700 when it is marked bold. `width` is added, from `OS/2`
+   usWidthClass or macStyle. Both could go upstream.
+
 Every other line is as upstream has it. SwiftDraw's `.swift-format` is the same as swift-woff2's, and `swift format`
 changes nothing in the copied files.
 
@@ -100,13 +104,13 @@ swift-woff2's `Tests/FontFace/*.swift` are copied to `SwiftDraw/Tests/WOFF/FontF
    are not compiled where CoreText is. swift-woff2's copy of that test checks every glyph against CoreText.
 
 `SwiftDraw/Tests/WOFF/FontFaceContentsOfTests.swift` is SwiftDraw's own, and tests the uncached
-`init(contentsOf:)` (change 3 above).
+`init(contentsOf:)` (change 3 above), and `FontFaceStyleTests.swift` the weight, width and slant (change 6).
 
 ## Re-syncing
 
 1. Delete the copied files (everything in `WOFF/Sources`), and copy the files above from the
    new swift-woff2 commit.
-2. Apply the `public` → `package` rewrite (change 1) and re-apply changes 2 to 5.
+2. Apply the `public` → `package` rewrite (change 1) and re-apply changes 2 to 6.
 3. Copy `Tests/FontFace/*.swift` to `SwiftDraw/Tests/WOFF/FontFace` and re-apply the test changes.
 4. Check that the only differences from upstream are these changes, then update the commit at the top of this file.
 5. `swift test` on macOS and `./container-run-tests.sh` on Linux, and `swiftdraw-diff compare` for the WOFF samples.

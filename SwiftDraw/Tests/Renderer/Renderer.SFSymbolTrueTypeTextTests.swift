@@ -155,6 +155,60 @@ struct SFSymbolTrueTypeTextTests {
         #expect(a.path.bounds != b.path.bounds)
     }
 
+    /// A family that is neither mapped nor installed is drawn with the mapped serif, as CoreText draws it with Times
+    @Test
+    func unmappedFamilyFallsBackToMappedSerif() throws {
+        let roboto = try Bundle.test.url(forResource: "Roboto-Regular.ttf")
+        let silkscreen = try Bundle.test.url(forResource: "Silkscreen-Regular.ttf")
+        let fonts = SVGFonts([.serif: [.file(silkscreen)], .sansSerif: [.file(roboto)]])
+        func bounds(_ family: String) throws -> LayerTree.Rect {
+            let svg = try DOM.SVG.parse(
+                xml: """
+                    <svg width="64" height="64" xmlns="http://www.w3.org/2000/svg">
+                      <text font-family="\(family)" font-size="35" x="14" y="45">W</text>
+                    </svg>
+                    """
+            )
+            return try #require(SFSymbolRenderer.getPaths(for: svg, fonts: fonts)?.first).path.bounds
+        }
+        #expect(try bounds("No Such Font") == bounds("serif"))
+        // and with the generic family it lists, where there is one
+        #expect(try bounds("No Such Font, sans-serif") == bounds("sans-serif"))
+        #expect(try bounds("serif") != bounds("sans-serif"))
+    }
+
+    @Test
+    func fallbackFontsAreMappedForTheWeight() throws {
+        let roboto = try Data(contentsOf: Bundle.test.url(forResource: "Roboto-Regular.ttf"))
+        let bold = try roboto.withOS2(weight: 700)
+        let fonts = SVGFonts([.serif: [.faces([.data(roboto), .data(bold)])]])
+        let builder = LayerTree.Builder(svg: try DOM.SVG.parse(xml: "<svg width='1' height='1'/>"), fonts: fonts)
+        #expect(
+            builder.makeFallbackFonts(weight: 700, style: .normal) == [
+                .truetype(bold), .name("Helvetica"), .name("Courier"),
+            ]
+        )
+    }
+
+    /// A character the text's own font lacks is drawn with a fallback font that has it
+    @Test
+    func missingCharacterUsesFallbackFont() throws {
+        let roboto = try Data(contentsOf: Bundle.test.url(forResource: "Roboto-Regular.ttf"))
+        let silkscreen = try Data(contentsOf: Bundle.test.url(forResource: "Silkscreen-Regular.ttf"))
+        // Greek is in Roboto only
+        var attributes = LayerTree.TextAttributes(
+            color: .none,
+            font: [.truetype(silkscreen)],
+            size: 35,
+            anchor: .start,
+            baseline: .auto
+        )
+        attributes.fallbackFonts = [.truetype(roboto)]
+        let (_, usage) = TrueTypeText.shape("W\u{3A9}", with: attributes)
+        #expect(usage.map(\.isFallback) == [false, true])
+        #expect(usage.flatMap(\.missing) == [])
+    }
+
     /// Each run records the face it used, and the characters no face has
     @Test
     func shapingRecordsTheFaceEachRunUsed() throws {

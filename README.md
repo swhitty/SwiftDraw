@@ -147,7 +147,7 @@ SVGFonts.default = SVGFonts([
 ])
 ```
 
-Embedded fonts win over a mapping. Set `SVGFonts.default` once at launch, or pass `fonts:` to `SVG`, `SVGView` or `AsyncSVGView` for one SVG. On Linux, Windows and Android, WOFF and WOFF2 fonts are skipped.
+Embedded fonts win over a mapping. Set `SVGFonts.default` once at launch, or pass `fonts:` to `SVG`, `SVGView` or `AsyncSVGView` for one SVG. On Linux, Windows and Android, WOFF and WOFF2 fonts are skipped, and text whose families are neither mapped nor installed uses the `serif` mapping.
 
 ### Diagnostics
 

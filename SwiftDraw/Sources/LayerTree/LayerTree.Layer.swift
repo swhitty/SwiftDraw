@@ -240,6 +240,10 @@ extension LayerTree {
         var isItalic: Bool = false
         var anchor: DOM.TextAnchor
         var baseline: DOM.TextBaseline
+        #if !canImport(CoreText)
+        /// The fonts to try after `font`, for text and characters it has no font for. CoreText has its own.
+        var fallbackFonts: [Font] = []
+        #endif
 
         enum Font: Hashable {
             case truetype(Data)

@@ -751,7 +751,7 @@ extension SFSymbolRenderer {
         if let path = TrueTypeText.makePath(for: text, at: point, with: attributes) {
             return path
         }
-        LogSink.warning("expanding text outlines requires macOS.")
+        TrueTypeText.warnMissingFonts(for: attributes)
         return nil
         #endif
     }
@@ -763,7 +763,7 @@ extension SFSymbolRenderer {
         if let path = TrueTypeText.makePath(for: run) {
             return path
         }
-        LogSink.warning("expanding text outlines requires macOS.")
+        TrueTypeText.warnMissingFonts(for: run.attributes)
         return nil
         #endif
     }

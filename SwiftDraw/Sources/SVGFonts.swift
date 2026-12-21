@@ -60,6 +60,7 @@ import Synchronization
 /// TrueType and OpenType fonts load on every platform; WOFF and WOFF2 fonts only where `Compression` is available
 /// (Apple platforms). Without CoreText (Linux, Windows, Android), SF Symbol export outlines text only from fonts
 /// with TrueType outlines (`glyf`), not CFF, and an installed font is found only in the system's font directories.
+/// Text none of whose families is found there falls back to the `serif` mapping, then `sans-serif` and `monospace`.
 public final class SVGFonts: Sendable {
 
     /// The targets to try, in order, for each family an SVG may ask for.
@@ -147,8 +148,8 @@ public final class SVGFonts: Sendable {
         /// again, so mappings can't loop.
         case family(Family)
 
-        /// The faces of one family. The face nearest the weight and style asked for is used, and bold or oblique
-        /// is synthesized only when it has neither.
+        /// The faces of one family. Of the faces nearest the normal width, the one nearest the weight and style asked
+        /// for is used, and bold or oblique is synthesized only when it has neither.
         case faces([Face])
 
         /// A font file, such as a `.ttf`, `.otf`, `.woff` or `.woff2`.
@@ -184,6 +185,12 @@ public final class SVGFonts: Sendable {
 
 // MARK: - Resolving faces
 
+extension FontFace {
+
+    /// How many `OS/2` width classes the font is from the normal width, 5
+    var widthDistance: Int { abs(width - 5) }
+}
+
 extension SVGFonts {
 
     /// The fonts given for `fonts` where they are not nil, otherwise the default.
@@ -191,7 +198,7 @@ extension SVGFonts {
         fonts ?? .default
     }
 
-    /// A face, loaded through `FontCache.shared`, with the weight and style read from it
+    /// A face, loaded through `FontCache.shared`, with the weight, width and style read from it
     struct LoadedFace {
         var sfnt: Data
         var font: FontFace
