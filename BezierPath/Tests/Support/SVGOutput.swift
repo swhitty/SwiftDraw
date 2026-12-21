@@ -56,7 +56,7 @@ enum SVGOutput {
                 at: url.deletingLastPathComponent(),
                 withIntermediateDirectories: true
             )
-            try Data(svg.utf8).write(to: url)
+            try Data(svg.utf8).write(to: url, options: writingOptions)
             try writeIndex()
         } catch {
             Issue.record("Could not write \(url.path): \(error)")
@@ -64,6 +64,14 @@ enum SVGOutput {
         Attachment.record(svg, named: name.replacingOccurrences(of: "/", with: "-") + ".svg")
         return url
     }
+
+    /// Atomic, because tests running in parallel rewrite the index at the same time, and on Windows a plain write
+    /// fails while another test has the file open. WASI has no atomic writes, as it has no temporary files.
+    #if os(WASI)
+    private static let writingOptions: Data.WritingOptions = []
+    #else
+    private static let writingOptions: Data.WritingOptions = .atomic
+    #endif
 
     /// Rebuilt after every write, so it lists every SVG in the folder,
     /// including ones from earlier runs.
@@ -109,6 +117,6 @@ enum SVGOutput {
             }
             html += "</div>\n"
         }
-        try Data(html.utf8).write(to: directory.appendingPathComponent("index.html"))
+        try Data(html.utf8).write(to: directory.appendingPathComponent("index.html"), options: writingOptions)
     }
 }
