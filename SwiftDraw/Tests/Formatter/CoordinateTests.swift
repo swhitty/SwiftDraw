@@ -97,6 +97,24 @@ struct CoordinateTests {
         #expect(f.format(1.0001, precision: .capped(max: 4)) == "1.0001")
     }
 
+    @Test
+    func overriddenPrecisionLastsOneCall() {
+        let f = CoordinateFormatter(precision: .capped(max: 2))
+
+        #expect(f.format(1.23456) == "1.23")
+        #expect(f.format(1.23456, precision: .capped(max: 4)) == "1.2346")
+        #expect(f.format(1.23456) == "1.23")
+    }
+
+    /// 0 is what a new `NumberFormatter` already has
+    @Test
+    func precisionCappedAtNoPlaces() {
+        let f = CoordinateFormatter(precision: .capped(max: 0))
+
+        #expect(f.format(1.23456) == "1")
+        #expect(f.format(9.75) == "10")
+    }
+
     @Test(
         arguments: [
             (.space, "2.05 4.5", "2.05 4.5 10 20"),

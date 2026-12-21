@@ -94,7 +94,10 @@ struct CoordinateFormatter {
     }
 
     func format(_ c: Double, capped: Int) -> String {
-        formatter.maximumFractionDigits = capped
+        // swift-corelibs-foundation rebuilds its ICU formatter each time this is set, even to the same value
+        if formatter.maximumFractionDigits != capped {
+            formatter.maximumFractionDigits = capped
+        }
         return formatter.string(from: c as NSNumber)!
     }
 }
