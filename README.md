@@ -321,6 +321,8 @@ $ swiftdraw simple.svg --format swift
 ```
 
 ```swift
+import SwiftUI
+
 struct SimpleView: View {
 
   var body: some View {
@@ -336,9 +338,9 @@ struct SimpleView: View {
   private var isResizable = false
 
   func resizable() -> Self {
-     var copy = self 
-     copy.isResizable = true
-     return copy
+    var copy = self
+    copy.isResizable = true
+    return copy
   }
 
   var canvas: some View {
@@ -347,10 +349,10 @@ struct SimpleView: View {
       colorMode: .linear,
       rendersAsynchronously: false
     ) { context, size in
-      let scale = CGSize(width: size.width / 160.0, height: size.height / 160.0)                                  
+      let scale = CGSize(width: size.width / 160.0, height: size.height / 160.0)
       context.withCGContext { ctx in
         ctx.scaleBy(x: scale.width, y: scale.height)
-        let rgb = CGColorSpaceCreateDeviceRGB()
+        let rgb = CGColorSpace(name: CGColorSpace.sRGB)!
         let color1 = CGColor(colorSpace: rgb, components: [1, 0.98, 0.98, 1])!
         ctx.setFillColor(color1)
         ctx.fill(CGRect(x: 0, y: 0, width: 160, height: 160))
@@ -378,7 +380,7 @@ struct SimpleView: View {
         let color3 = CGColor(colorSpace: rgb, components: [0, 0, 0, 1])!
         ctx.setStrokeColor(color3)
         ctx.addPath(path)
-        ctx.strokePath()    
+        ctx.strokePath()
       }
     }
   }

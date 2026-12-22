@@ -61,16 +61,9 @@ public extension CGTextRenderer {
     ) throws -> String {
         let svg = try DOM.SVG.parse(fileURL: fileURL)
         let size = makeSize(svg: svg, size: size)
-        let identifier = fileURL.lastPathComponent
-            .replacingOccurrences(of: ".\(fileURL.pathExtension)", with: "")
-            .replacingOccurrences(of: "_", with: " ")
-            .replacingOccurrences(of: "-", with: " ")
-            .capitalized
-            .replacingOccurrences(of: " ", with: "")
-
         return cgCodeText(
             api: api,
-            name: identifier,
+            name: makeIdentifier(for: fileURL),
             svg: svg,
             size: size,
             options: options,
@@ -159,5 +152,18 @@ public extension CGTextRenderer {
         init(_ message: String) {
             self.errorDescription = message
         }
+    }
+}
+
+extension CGTextRenderer {
+
+    /// The file's name as part of an identifier: `p5.js-logo.svg` is `P5JsLogo`.
+    /// Anything but letters and digits separates words, so the result is always valid within a name.
+    static func makeIdentifier(for fileURL: URL) -> String {
+        let identifier = fileURL.deletingPathExtension().lastPathComponent
+            .split(whereSeparator: { !($0.isLetter || $0.isNumber) })
+            .map { $0.capitalized }
+            .joined()
+        return identifier.isEmpty ? "Image" : identifier
     }
 }

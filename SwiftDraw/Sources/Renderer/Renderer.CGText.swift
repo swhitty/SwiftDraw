@@ -164,6 +164,7 @@ struct CGTextProvider: RendererTypeProvider {
             \(lines)
             }
             var patternCallback1 = CGPatternCallbacks(version: 0, drawPattern: patternDraw1, releaseInfo: nil)
+            var patternAlpha1: CGFloat = 1
             let pattern1 = CGPattern(
               info: nil,
               bounds: \(createRect(from: pattern.frame)),
@@ -464,12 +465,14 @@ public final class CGTextRenderer: Renderer {
         let identifier = "pattern".makeIdentifier(idx)
         let draw = "patternDraw".makeIdentifier(idx)
         let callback = "patternCallback".makeIdentifier(idx)
+        let alpha = "patternAlpha".makeIdentifier(idx)
         patterns[pattern] = identifier
         let newPattern =
             pattern
             .replacingOccurrences(of: "pattern1", with: identifier)
             .replacingOccurrences(of: "patternDraw1", with: draw)
             .replacingOccurrences(of: "patternCallback1", with: callback)
+            .replacingOccurrences(of: "patternAlpha1", with: alpha)
             .split(separator: "\n")
             .map(String.init)
         lines.append(contentsOf: newPattern)
@@ -518,8 +521,8 @@ public final class CGTextRenderer: Renderer {
     func setFill(pattern: String) {
         let identifier = createOrGetPattern(pattern)
         let alpha = identifier.replacingOccurrences(of: "pattern", with: "patternAlpha")
+        // the alpha is declared with its pattern, so filling with a pattern again doesn't declare it twice
         lines.append("ctx.setFillColorSpace(CGColorSpace(patternBaseSpace: nil)!)")
-        lines.append("var \(alpha) : CGFloat = 1.0")
         lines.append("ctx.setFillPattern(\(identifier), colorComponents: &\(alpha))")
     }
 
@@ -700,28 +703,33 @@ public final class CGTextRenderer: Renderer {
         lines.append("ctx.restoreGState()")
     }
 
+    /// A name a type can have: one that starts with a digit is given a prefix
+    private var typeName: String {
+        name.first?.isNumber == true ? "SVG\(name)" : name
+    }
+
     func makeSwiftUI() -> String {
         """
         import SwiftUI
 
-        struct \(name)View: View {
+        struct \(typeName)View: View {
 
           var body: some View {
             if isResizable {
               canvas
-                .frame(idealWidth: \(commandSize.width), idealHeight: \(commandSize.width))
+                .frame(idealWidth: \(size.width), idealHeight: \(size.height))
             } else {
               canvas
-                .frame(width: \(commandSize.width), height: \(commandSize.width))
+                .frame(width: \(size.width), height: \(size.height))
             }
           }
 
           private var isResizable = false
 
           func resizable() -> Self {
-             var copy = self 
-             copy.isResizable = true
-             return copy
+            var copy = self
+            copy.isResizable = true
+            return copy
           }
 
           var canvas: some View {
@@ -730,7 +738,7 @@ public final class CGTextRenderer: Renderer {
               colorMode: .linear,
               rendersAsynchronously: false
             ) { context, size in
-              let scale = CGSize(width: size.width / \(commandSize.width), height: size.height / \(commandSize.height))                                  
+              let scale = CGSize(width: size.width / \(commandSize.width), height: size.height / \(commandSize.height))
               context.withCGContext { ctx in
 
         """
@@ -761,18 +769,17 @@ public final class CGTextRenderer: Renderer {
         import Cocoa
         import CoreGraphics
 
-
         extension NSImage {
-          static func svgKey(size: NSSize = NSSize(width: \(size.width), height: \(size.height))) -> NSImage {
+          static func svg\(name)(size: NSSize = NSSize(width: \(size.width), height: \(size.height))) -> NSImage {
             NSImage(size: size, flipped: true) { rect in
-                guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
-                let scale = CGSize(width: rect.width / \(commandSize.width), height: rect.height / \(commandSize.height))
-                draw\(name)(in: ctx, scale: scale)
-                return true
+              guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+              let scale = CGSize(width: rect.width / \(commandSize.width), height: rect.height / \(commandSize.height))
+              draw\(name)(in: ctx, scale: scale)
+              return true
             }
           }
 
-        private static func draw\(name)(in ctx: CGContext, scale: CGSize) {
+          private static func draw\(name)(in ctx: CGContext, scale: CGSize) {
 
         """
     }
@@ -793,13 +800,7 @@ public final class CGTextRenderer: Renderer {
         case .appKit, .uiKit:
             return "\n  }\n}"
         case .swiftUI:
-            return """
-                    
-                      }
-                    }
-                  }
-                }
-                """
+            return "\n      }\n    }\n  }\n}"
         }
     }
 
