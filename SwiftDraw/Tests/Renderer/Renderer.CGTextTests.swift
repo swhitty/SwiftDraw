@@ -123,9 +123,9 @@ struct RendererCGTextTests {
               private var isResizable = false
 
               func resizable() -> Self {
-                 var copy = self 
-                 copy.isResizable = true
-                 return copy
+                var copy = self
+                copy.isResizable = true
+                return copy
               }
 
               var canvas: some View {
@@ -134,7 +134,7 @@ struct RendererCGTextTests {
                   colorMode: .linear,
                   rendersAsynchronously: false
                 ) { context, size in
-                  let scale = CGSize(width: size.width / 100.0, height: size.height / 100.0)                                  
+                  let scale = CGSize(width: size.width / 100.0, height: size.height / 100.0)
                   context.withCGContext { ctx in
                     ctx.scaleBy(x: scale.width, y: scale.height)
                     let rgb = CGColorSpace(name: CGColorSpace.sRGB)!
@@ -162,13 +162,117 @@ struct RendererCGTextTests {
                     ctx.addPath(path1)
                     ctx.fillPath()
                     ctx.addPath(path1)
-                    ctx.strokePath()    
+                    ctx.strokePath()
                   }
                 }
               }
             }
             """
         #expect(code == expected)
+    }
+
+    @Test func swiftUIFrameIsTheSizeOfTheSVG() throws {
+        let svg =
+            #"<svg xmlns="http://www.w3.org/2000/svg" width="480" height="352"><rect width="480" height="352"/></svg>"#
+        let code = try CGTextRenderer.render(data: Data(svg.utf8), options: .default, api: .swiftUI, precision: 2)
+        #expect(code.contains(".frame(idealWidth: 480.0, idealHeight: 352.0)"))
+        #expect(code.contains(".frame(width: 480.0, height: 352.0)"))
+        #expect(code.contains("CGSize(width: size.width / 480.0, height: size.height / 352.0)"))
+    }
+
+    @Test func swiftUIFrameIsTheRequestedSize() throws {
+        let code = try CGTextRenderer.render(
+            fileURL: Bundle.test.url(forResource: "lines.svg"),
+            size: (width: 300, height: 150),
+            options: .default,
+            api: .swiftUI,
+            precision: 2
+        )
+        #expect(code.contains("struct LinesView: View {"))
+        #expect(code.contains(".frame(idealWidth: 300.0, idealHeight: 150.0)"))
+        #expect(code.contains(".frame(width: 300.0, height: 150.0)"))
+        // the commands are still drawn in the SVG's own 100 x 100 space
+        #expect(code.contains("CGSize(width: size.width / 100.0, height: size.height / 100.0)"))
+    }
+
+    @Test func appKitCode() throws {
+        let code = try CGTextRenderer.render(svgNamed: "lines.svg", api: .appKit)
+        let expected = """
+            import Cocoa
+            import CoreGraphics
+
+            extension NSImage {
+              static func svgImage(size: NSSize = NSSize(width: 100.0, height: 100.0)) -> NSImage {
+                NSImage(size: size, flipped: true) { rect in
+                  guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+                  let scale = CGSize(width: rect.width / 100.0, height: rect.height / 100.0)
+                  drawImage(in: ctx, scale: scale)
+                  return true
+                }
+              }
+
+              private static func drawImage(in ctx: CGContext, scale: CGSize) {
+                ctx.scaleBy(x: scale.width, y: scale.height)
+
+            """
+        #expect(code.hasPrefix(expected))
+        #expect(code.hasSuffix("ctx.strokePath()\n  }\n}"))
+    }
+
+    // Filling with a pattern a second time uses the alpha declared with the pattern
+    @Test func patternUsedTwiceIsDeclaredOnce() throws {
+        let svg = #"""
+            <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64">
+                <defs>
+                    <pattern id="a" width="8" height="8" patternUnits="userSpaceOnUse">
+                        <rect width="4" height="4" fill="red" />
+                    </pattern>
+                    <pattern id="b" width="4" height="4" patternUnits="userSpaceOnUse">
+                        <rect width="2" height="2" fill="blue" />
+                    </pattern>
+                </defs>
+                <rect width="32" height="32" fill="url(#a)" />
+                <rect x="32" width="32" height="32" fill="url(#b)" />
+                <rect y="32" width="32" height="32" fill="url(#a)" />
+            </svg>
+            """#
+        let code = try CGTextRenderer.render(data: Data(svg.utf8), options: .default, api: .swiftUI, precision: 2)
+        let lines = code.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+        #expect(lines.filter { $0 == "var patternAlpha: CGFloat = 1" }.count == 1)
+        #expect(lines.filter { $0 == "var patternAlpha1: CGFloat = 1" }.count == 1)
+        #expect(lines.filter { $0 == "ctx.setFillPattern(pattern, colorComponents: &patternAlpha)" }.count == 2)
+        #expect(lines.filter { $0 == "ctx.setFillPattern(pattern1, colorComponents: &patternAlpha1)" }.count == 1)
+    }
+
+    @Test(
+        arguments: [
+            ("gradient-radial.svg", "GradientRadial"),
+            ("snake_case_name.svg", "SnakeCaseName"),
+            ("p5.js.svg", "P5Js"),
+            ("symbol.refresh.svg", "SymbolRefresh"),
+            ("my image (2).svg", "MyImage2"),
+            ("---.svg", "Image"),
+        ] as [(String, String)]
+    )
+    func identifierIsMadeFromTheFileName(file: String, expected: String) {
+        let url = URL(fileURLWithPath: "/tmp").appendingPathComponent(file)
+        #expect(CGTextRenderer.makeIdentifier(for: url) == expected)
+    }
+
+    @Test func swiftUITypeNameNeverStartsWithADigit() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathComponent("404.svg")
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let svg =
+            #"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>"#
+        try Data(svg.utf8).write(to: url)
+
+        let swiftUI = try CGTextRenderer.render(fileURL: url, options: .default, api: .swiftUI, precision: 2)
+        #expect(swiftUI.contains("struct SVG404View: View {"))
+        let uiKit = try CGTextRenderer.render(fileURL: url, options: .default, api: .uiKit, precision: 2)
+        #expect(uiKit.contains("static func svg404(size:"))
     }
 
     @Test func gradientAppleCode() throws {
