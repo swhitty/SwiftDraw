@@ -43,6 +43,11 @@ package extension XMLParser {
 
         while let transform = try parseTransform(&scanner) {
             transforms.append(transform)
+
+            // SVG transform lists may be separated by a comma: scale(2),rotate(45)
+            if scanner.scanStringIfPossible(","), scanner.isEOF {
+                throw Error.invalid
+            }
         }
 
         guard scanner.isEOF else {
@@ -71,8 +76,17 @@ package extension XMLParser {
         return nil
     }
 
+    /// Scans the name of a transform and its opening parenthesis, which whitespace may separate: `scale (2)`
+    private func scanFunction(_ name: String, in scanner: inout XMLParser.Scanner) throws -> Bool {
+        guard scanner.scanStringIfPossible(name) else {
+            return false
+        }
+        try scanner.scanString("(")
+        return true
+    }
+
     private func parseMatrix(_ scanner: inout XMLParser.Scanner) throws -> DOM.Transform? {
-        guard (try? scanner.scanString("matrix(")) == true else {
+        guard try scanFunction("matrix", in: &scanner) else {
             return nil
         }
 
@@ -93,7 +107,7 @@ package extension XMLParser {
     }
 
     private func parseTranslate(_ scanner: inout XMLParser.Scanner) throws -> DOM.Transform? {
-        guard (try? scanner.scanString("translate(")) == true else {
+        guard try scanFunction("translate", in: &scanner) else {
             return nil
         }
 
@@ -110,7 +124,7 @@ package extension XMLParser {
     }
 
     private func parseScale(_ scanner: inout XMLParser.Scanner) throws -> DOM.Transform? {
-        guard (try? scanner.scanString("scale(")) == true else {
+        guard try scanFunction("scale", in: &scanner) else {
             return nil
         }
 
@@ -127,7 +141,7 @@ package extension XMLParser {
     }
 
     private func parseRotate(_ scanner: inout XMLParser.Scanner) throws -> DOM.Transform? {
-        guard (try? scanner.scanString("rotate(")) == true else {
+        guard try scanFunction("rotate", in: &scanner) else {
             return nil
         }
 
@@ -146,7 +160,7 @@ package extension XMLParser {
     }
 
     private func parseSkewX(_ scanner: inout XMLParser.Scanner) throws -> DOM.Transform? {
-        guard (try? scanner.scanString("skewX(")) == true else {
+        guard try scanFunction("skewX", in: &scanner) else {
             return nil
         }
 
@@ -156,7 +170,7 @@ package extension XMLParser {
     }
 
     private func parseSkewY(_ scanner: inout XMLParser.Scanner) throws -> DOM.Transform? {
-        guard (try? scanner.scanString("skewY(")) == true else {
+        guard try scanFunction("skewY", in: &scanner) else {
             return nil
         }
 
