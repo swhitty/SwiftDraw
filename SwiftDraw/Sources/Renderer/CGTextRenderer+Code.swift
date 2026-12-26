@@ -124,15 +124,16 @@ public extension CGTextRenderer {
         )
 
         let generator = LayerTree.CommandGenerator(
-            provider: CGTextProvider(formatter: formatter),
+            provider: CGTextProvider(formatter: formatter, premultipliesGradients: api == .swiftUI),
             size: commandSize,
             options: options
         )
 
-        let optimizer = LayerTree.CommandOptimizer<CGTextTypes>(options: [.skipRedundantState, .skipInitialSaveState])
-        let commands = optimizer.optimizeCommands(
-            generator.renderCommands(for: layer, colorConverter: .default)
-        )
+        // Generated SwiftUI code applies the filters SwiftUI has an equivalent of with its GraphicsContext:
+        // it has no other filters, so prefers them where SVGView would use SwiftDraw's own.
+        let canvasFilters: CanvasFilterMode =
+            api == .swiftUI && !options.contains(.softwareFilters) ? .preferred : .software
+        let tree = generator.renderTree(for: layer, colorConverter: .default, canvasFilters: canvasFilters)
 
         let renderer = CGTextRenderer(
             api: api,
@@ -141,7 +142,15 @@ public extension CGTextRenderer {
             commandSize: commandSize,
             formatter: formatter
         )
-        renderer.perform(commands)
+        if tree.hasCanvasFilters {
+            renderer.performCanvas(tree)
+        } else {
+            // code is written once and read: state it sets twice is left out
+            let optimizer = LayerTree.CommandOptimizer<CGTextTypes>(
+                options: [.skipRedundantState, .skipInitialSaveState]
+            )
+            renderer.perform(optimizer.optimizeCommands(tree.commands))
+        }
 
         return renderer.makeText()
     }
