@@ -142,6 +142,8 @@ struct CGProvider: RendererTypeProvider {
     }
 
     func createGradient(from gradient: LayerTree.Gradient) -> CGGradient {
+        // drawn by a bitmap, which interpolates colour and alpha apart, and by a SwiftUI Canvas, which does not
+        let gradient = gradient.straightAlpha()
         let colors = gradient.stops.map { createColor(from: $0.color) } as CFArray
         var points = gradient.stops.map { createFloat(from: $0.offset) }
 
@@ -658,26 +660,49 @@ struct CGRenderer: Renderer {
         self.filters = filters
     }
 
-    // With a cache, a filter layer drawn before in the same device space is composited from it
-    // and its commands skipped. Cache keys are command indices, so these must be the cache's commands.
-    func perform(_ commands: [RendererCommand<CGTypes>]) {
-        guard filters != nil else {
-            for command in commands { perform(command) }
-            return
+    /// Draws the image of an SVG, in the space of the context.
+    func perform(_ svg: SVG) {
+        if !svg.transform.isIdentity {
+            ctx.concatenate(svg.transform)
         }
-        var index = 0
-        while index < commands.count {
-            if case .pushFilterLayer(let filter) = commands[index] {
-                if let end = RendererCommand.matchingPop(in: commands, from: index),
-                    drawCachedFilterLayer(filter, index: index)
-                {
-                    index = end + 1
-                    continue
+        perform(svg.tree)
+    }
+
+    func perform(_ tree: RenderTree<CGTypes>) {
+        perform(tree, in: tree.nodes.indices)
+    }
+
+    /// Draws the nodes of `range`, which holds whole subtrees.
+    ///
+    /// With a cache, a filter drawn before in the same device space is composited from it and the contents
+    /// of its group skipped. Cache keys are the indices of groups, so the tree must be the cache's.
+    func perform(_ tree: RenderTree<CGTypes>, in range: Range<Int>) {
+        // the groups whose filter was drawn from the cache
+        var cached = [Int]()
+        tree.walk(range) {
+            switch $0 {
+            case .begin(let group, let index):
+                group.begin { perform($0) }
+                guard let filter = group.filter else { return true }
+                if filters != nil {
+                    if drawCachedFilterLayer(filter, index: index) {
+                        cached.append(index)
+                        return false
+                    }
+                    filterLayers.pendingIndex = index
                 }
-                filterLayers.pendingIndex = index
+                group.beginFilter { perform($0) }
+            case .draw(let commands, _):
+                perform(commands)
+            case .end(let group, let index):
+                if cached.last == index {
+                    cached.removeLast()
+                } else {
+                    group.endFilter { perform($0) }
+                }
+                group.end { perform($0) }
             }
-            perform(commands[index])
-            index += 1
+            return true
         }
     }
 

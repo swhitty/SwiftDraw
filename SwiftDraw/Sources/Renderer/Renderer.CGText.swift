@@ -54,9 +54,12 @@ struct CGTextProvider: RendererTypeProvider {
     typealias Types = CGTextTypes
 
     let formatter: CoordinateFormatter
+    // gradients are drawn by a SwiftUI Canvas, which interpolates colours premultiplied by their alpha
+    let premultipliesGradients: Bool
 
-    init(formatter: CoordinateFormatter) {
+    init(formatter: CoordinateFormatter, premultipliesGradients: Bool = false) {
         self.formatter = formatter
+        self.premultipliesGradients = premultipliesGradients
     }
 
     func createFloat(from float: LayerTree.Float) -> LayerTree.Float {
@@ -101,7 +104,7 @@ struct CGTextProvider: RendererTypeProvider {
     }
 
     func createGradient(from gradient: LayerTree.Gradient) -> LayerTree.Gradient {
-        return gradient
+        premultipliesGradients ? gradient.straightAlpha() : gradient
     }
 
     func createBlendMode(from mode: LayerTree.BlendMode) -> String {
@@ -289,6 +292,9 @@ public final class CGTextRenderer: Renderer {
     private var gradients: [LayerTree.Gradient: String] = [:]
     private var patterns: [String: String] = [:]
     private var maskCount = 0
+    // the body of the Canvas closure, when drawing filters with its GraphicsContext
+    private var canvasLines: [String]?
+    private var canvasIdentifierCount = 0
 
     enum ColorSpace: String, Hashable {
         case rgb
@@ -703,12 +709,286 @@ public final class CGTextRenderer: Renderer {
         lines.append("ctx.restoreGState()")
     }
 
+    // MARK: - Canvas filters
+
+    /// Generates a SwiftUI Canvas that draws the filters the tree marks for it with those of its
+    /// GraphicsContext, as `GraphicsContext.drawCanvasFilters` draws them. The subtrees between them are
+    /// drawn with CoreGraphics, each run in a closure of its own, so declares the identifiers it uses.
+    func performCanvas(_ tree: RenderTree<CGTextTypes>) {
+        canvasLines = makeCanvasLines(for: tree.nodes.indices, in: tree)
+    }
+
+    private func makeCanvasLines(for range: Range<Int>, in tree: RenderTree<CGTextTypes>) -> [String] {
+        var result = [String]()
+        var run = range.lowerBound
+        var index = range.lowerBound
+
+        func endRun(at end: Int) {
+            // each run starts from a new graphics state: only what it repeats itself is redundant
+            let optimizer = LayerTree.CommandOptimizer<CGTextTypes>(options: .skipRedundantState)
+            let commands = optimizer.optimizeCommands(tree.commands(in: run..<end))
+            // the state a run sets ends with it: one that only sets state has nothing to show
+            guard commands.contains(where: \.isDrawing) else { return }
+            result.append(contentsOf: makeCanvasRunLines(commands))
+        }
+
+        while index < range.upperBound {
+            let subtree = tree.subtree(at: index)
+            if case .group(let group, _) = tree.nodes[index], group.hasCanvasFilters {
+                endRun(at: index)
+                let contents = (index + 1)..<subtree.upperBound
+                result.append(contentsOf: makeCanvasLines(for: group, contents: contents, in: tree))
+                run = subtree.upperBound
+            }
+            index = subtree.upperBound
+        }
+        endRun(at: range.upperBound)
+        return result
+    }
+
+    // A group is composited with its opacity, within its clip, after its filter. The contents are drawn
+    // into a layer, which the context filters and composites clipped to the region; filters apply from the
+    // last added to the first.
+    private func makeCanvasLines(
+        for group: RenderTree<CGTextTypes>.Group,
+        contents: Range<Int>,
+        in tree: RenderTree<CGTextTypes>
+    ) -> [String] {
+        var body = [String]()
+        for command in group.transform {
+            body.append(contentsOf: makeCanvasStateLines(command))
+        }
+        if let clip = group.clip {
+            body.append(contentsOf: makeCanvasStateLines(.setClip(path: clip.path, rule: clip.rule)))
+        }
+        if let opacity = group.opacity {
+            body.append("context.opacity *= \(formatter.format(opacity))")
+        }
+
+        if let filter = group.filter, let canvasFilters = group.canvasFilters {
+            let region = CGTextProvider(formatter: formatter).createRect(from: filter.region)
+            body.append("let region = Path(\(region))")
+            if canvasFilters.contains(where: \.isBlur) {
+                let bounds = CanvasFilter.clipBounds(of: filter.region)
+                let (maxX, maxY) = (bounds.x + bounds.width, bounds.y + bounds.height)
+                let min = "x: \(formatter.format(bounds.x)), y: \(formatter.format(bounds.y))"
+                let max = "x: \(formatter.format(maxX)), y: \(formatter.format(maxY))"
+                body.append("// iOS 26 and macOS 26 leave a layer sharp where it meets the bounds of its clip")
+                body.append("var clip = region")
+                body.append("clip.addRect(CGRect(\(min), width: 0, height: 0))")
+                body.append("clip.addRect(CGRect(\(max), width: 0, height: 0))")
+                body.append("context.clip(to: clip)")
+            } else {
+                body.append("context.clip(to: region)")
+            }
+            // written once, so the layer is shrunk by exactly what it was stretched by
+            let stretch = canvasFilters.lazy.compactMap(\.stretch).first.map {
+                let precision = CoordinateFormatter.Precision.capped(max: 6)
+                return (
+                    x: formatter.format($0.x, precision: precision),
+                    y: formatter.format($0.y, precision: precision)
+                )
+            }
+            if let stretch {
+                body.append("// a blur that differs between directions blurs a layer stretched in one of them")
+                body.append("context.scaleBy(x: \(stretch.x), y: \(stretch.y))")
+            }
+            for canvasFilter in canvasFilters.reversed() {
+                body.append(contentsOf: makeCanvasFilterLines(canvasFilter))
+            }
+            body.append("context.drawLayer { context in")
+            body.append("  var context = context")
+            if let stretch {
+                body.append("  context.scaleBy(x: 1 / \(stretch.x), y: 1 / \(stretch.y))")
+            }
+            body.append("  context.clip(to: region)")
+            body.append(contentsOf: makeCanvasLines(for: contents, in: tree).map { "  \($0)" })
+            body.append("}")
+        } else if group.opacity != nil {
+            body.append("context.drawLayer { context in")
+            body.append(contentsOf: makeCanvasLines(for: contents, in: tree).map { "  \($0)" })
+            body.append("}")
+        } else {
+            let inner = makeCanvasLines(for: contents, in: tree)
+            // nothing set on the context: nothing to end with the group
+            guard !body.isEmpty else { return inner }
+            body.append(contentsOf: inner)
+        }
+        // what the group sets ends with it
+        return ["do {", "  var context = context"] + body.map { "  \($0)" } + ["}"]
+    }
+
+    private func makeCanvasFilterLines(_ filter: CanvasFilter) -> [String] {
+        switch filter {
+        case .blur(let stdDeviation, let isLinear):
+            let options = isLinear ? ", options: .linearColor" : ""
+            return ["context.addFilter(.blur(radius: \(formatter.format(stdDeviation)))\(options))"]
+        case .stretchedBlur(_, _, let isLinear):
+            let options = isLinear ? ", options: .linearColor" : ""
+            let radius = formatter.format(filter.stretch?.stdDeviation ?? 0, precision: .capped(max: 6))
+            return ["context.addFilter(.blur(radius: \(radius))\(options))"]
+        case .colorMatrix(let values, let isLinear):
+            canvasIdentifierCount += 1
+            let identifier = "colorMatrix\(canvasIdentifierCount)"
+            var lines = ["var \(identifier) = ColorMatrix()"]
+            for (row, name) in ["r", "g", "b", "a"].enumerated() where values.count >= row * 5 + 5 {
+                let members = (1...5).map { "\(identifier).\(name)\($0)" }.joined(separator: ", ")
+                let components = values[(row * 5)..<(row * 5 + 5)]
+                    .map { formatter.format($0, precision: .capped(max: 5)) }
+                    .joined(separator: ", ")
+                lines.append("(\(members)) = (\(components))")
+            }
+            let options = isLinear ? ", options: .linearColor" : ""
+            lines.append("context.addFilter(.colorMatrix(\(identifier))\(options))")
+            return lines
+        case .offset(let dx, let dy):
+            let translation = "CGAffineTransform(translationX: \(formatter.format(dx)), y: \(formatter.format(dy)))"
+            return ["context.addFilter(.projectionTransform(ProjectionTransform(\(translation))))"]
+        case .rasterize:
+            return [
+                "// a blur too small to change a pixel draws the layer as a bitmap, for the matrix to filter",
+                "context.addFilter(.blur(radius: 0.000001))",
+            ]
+        case .dropShadow(let color, let stdDeviation, let dx, let dy),
+            .innerShadow(let color, let stdDeviation, let dx, let dy):
+            let d3 = CoordinateFormatter.Precision.capped(max: 3)
+            let shadowColor: String
+            switch color {
+            case .none:
+                shadowColor = "Color.clear"
+            case .rgba(let r, let g, let b, let a, let space):
+                let components = [r, g, b, a].map { formatter.format($0, precision: d3) }
+                let name = space == .p3 ? ".displayP3" : ".sRGB"
+                shadowColor =
+                    "Color(\(name), red: \(components[0]), green: \(components[1]), blue: \(components[2]), "
+                    + "opacity: \(components[3]))"
+            case .gray(let white, let a):
+                shadowColor =
+                    "Color(.sRGB, white: \(formatter.format(white, precision: d3)), "
+                    + "opacity: \(formatter.format(a, precision: d3)))"
+            }
+            let radius = formatter.format(stdDeviation)
+            let shadow =
+                ".shadow(color: \(shadowColor), radius: \(radius), "
+                + "x: \(formatter.format(dx)), y: \(formatter.format(dy))"
+            guard case .innerShadow = filter else {
+                return ["context.addFilter(\(shadow)))"]
+            }
+            return [
+                "// the shadow of everything but the layer, drawn over the layer and nowhere else",
+                "context.addFilter(",
+                "  \(shadow),",
+                "    blendMode: .sourceAtop, options: [.shadowAbove, .invertsAlpha])",
+                ")",
+            ]
+        }
+    }
+
+    // a transform or clip, set on the GraphicsContext
+    private func makeCanvasStateLines(_ command: RendererCommand<CGTextTypes>) -> [String] {
+        switch command {
+        case .concatenate(let transform):
+            canvasIdentifierCount += 1
+            let identifier = "layerTransform\(canvasIdentifierCount)"
+            let declaration =
+                transform
+                .replacingOccurrences(of: "transform1", with: identifier)
+                .split(separator: "\n")
+                .map(String.init)
+            return declaration + ["context.concatenate(\(identifier))"]
+        case .translate(let tx, let ty):
+            return ["context.translateBy(x: \(formatter.format(tx)), y: \(formatter.format(ty)))"]
+        case .rotate(let angle):
+            return ["context.concatenate(CGAffineTransform(rotationAngle: \(formatter.format(angle))))"]
+        case .scale(let sx, let sy):
+            return ["context.scaleBy(x: \(formatter.format(sx)), y: \(formatter.format(sy)))"]
+        case .setClip(let path, let rule):
+            let style = rule == ".evenOdd" ? ", style: FillStyle(eoFill: true)" : ""
+            if let frame = getSimpleRect(from: path) {
+                return ["context.clip(to: Path(\(frame))\(style))"]
+            }
+            canvasIdentifierCount += 1
+            let identifier = "clipPath\(canvasIdentifierCount)"
+            var lines = [String]()
+            if path.count == 1 {
+                lines.append(contentsOf: makeCanvasPathLines(path[0], identifier: identifier))
+            } else {
+                lines.append("let \(identifier) = CGMutablePath()")
+                for (index, shape) in path.enumerated() {
+                    let subPath = "\(identifier)Part\(index + 1)"
+                    lines.append(contentsOf: makeCanvasPathLines(shape, identifier: subPath))
+                    lines.append("\(identifier).addPath(\(subPath))")
+                }
+            }
+            return lines + ["context.clip(to: Path(\(identifier))\(style))"]
+        default:
+            // a group sets nothing else on the context
+            return []
+        }
+    }
+
+    private func makeCanvasPathLines(_ shape: LayerTree.Shape, identifier: String) -> [String] {
+        renderPath(from: shape)
+            .replacingOccurrences(of: "\\bpath1\\b", with: identifier, options: .regularExpression)
+            .split(separator: "\n")
+            .map(String.init)
+    }
+
+    // A run declares what it draws with in its own closure: the identifiers of other runs are out of scope.
+    private func makeCanvasRunLines(_ commands: [RendererCommand<CGTextTypes>]) -> [String] {
+        let outer = (lines, colorSpaces, colors, paths, transforms, gradients, patterns)
+        (lines, colorSpaces, colors, paths, transforms, gradients, patterns) = ([], [], [:], [:], [:], [:], [:])
+        perform(commands)
+        var inner = [String]()
+        if !patterns.isEmpty {
+            // CGPattern matrices are relative to the context's default space, from before the transform
+            inner.append("let baseCTM = context.transform.inverted().concatenating(ctx.ctm)")
+        }
+        inner.append(contentsOf: lines)
+        (lines, colorSpaces, colors, paths, transforms, gradients, patterns) = outer
+        return ["Self.draw(in: context) { ctx in"] + inner.map { "  \($0)" } + ["}"]
+    }
+
+    private func makeCanvasText(_ canvasLines: [String]) -> String {
+        // GraphicsContext applies a colour matrix in the canvas's working space, whatever the filter's
+        // options: a linear canvas would apply the sRGB matrices of CSS filter functions to linear values
+        var template = makeSwiftUIHeader().replacingOccurrences(of: "colorMode: .linear", with: "colorMode: .nonLinear")
+        let indent = String(repeating: " ", count: 6)
+        let setup = [
+            "var context = context",
+            "context.scaleBy(x: scale.width, y: scale.height)",
+        ]
+        template.append((setup + canvasLines).map { "\(indent)\($0)" }.joined(separator: "\n"))
+        template.append(
+            """
+
+                }
+              }
+
+              // Draws with CoreGraphics in the user space of context. A GraphicsContext applies its transform
+              // to what CoreGraphics draws without it being the CTM, which sizes the bitmaps of masks.
+              private static func draw(in context: GraphicsContext, _ body: (CGContext) -> Void) {
+                let transform = context.transform
+                var context = context
+                context.transform = .identity
+                context.withCGContext { ctx in
+                  ctx.concatenate(transform)
+                  body(ctx)
+                }
+              }
+            }
+            """
+        )
+        return template
+    }
+
     /// A name a type can have: one that starts with a digit is given a prefix
     private var typeName: String {
         name.first?.isNumber == true ? "SVG\(name)" : name
     }
 
-    func makeSwiftUI() -> String {
+    // up to the body of the Canvas closure
+    func makeSwiftUIHeader() -> String {
         """
         import SwiftUI
 
@@ -739,9 +1019,12 @@ public final class CGTextRenderer: Renderer {
               rendersAsynchronously: false
             ) { context, size in
               let scale = CGSize(width: size.width / \(commandSize.width), height: size.height / \(commandSize.height))
-              context.withCGContext { ctx in
 
         """
+    }
+
+    func makeSwiftUI() -> String {
+        makeSwiftUIHeader() + "      context.withCGContext { ctx in\n"
     }
 
     func makeUIKit() -> String {
@@ -814,6 +1097,9 @@ public final class CGTextRenderer: Renderer {
     }
 
     func makeText() -> String {
+        if let canvasLines {
+            return makeCanvasText(canvasLines)
+        }
         var template = makeTemplateStart()
 
         lines.insert("ctx.scaleBy(x: scale.width, y: scale.height)", at: 0)

@@ -49,12 +49,13 @@ extension CommandLine {
         case blackStrokeWidth
         case hideUnsupportedFilters
         case disableFilters
+        case softwareFilters
         case legacy
         case quiet
 
         var hasValue: Bool {
             switch self {
-            case .hideUnsupportedFilters, .disableFilters, .legacy, .quiet:
+            case .hideUnsupportedFilters, .disableFilters, .softwareFilters, .legacy, .quiet:
                 return false
             default:
                 return true
@@ -79,6 +80,8 @@ extension CommandLine {
                 return .hideUnsupportedFilters
             case "disable-filters":
                 return .disableFilters
+            case "software-filters":
+                return .softwareFilters
             default:
                 return nil
             }

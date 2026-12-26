@@ -10,6 +10,7 @@
 
 #if canImport(CoreGraphics)
 import CoreGraphics
+import ImageIO
 import Testing
 @testable import SwiftDraw
 
@@ -79,6 +80,41 @@ struct CGContextTilingTests {
         let source = CGRect(origin: .zero, size: svg.size)
         #expect(ctx.makeTileImage(svg, from: source, scale: 2) != nil)
         #expect(ctx.makeTileImage(svg, from: source, scale: 10_000) == nil)
+    }
+
+    @Test(arguments: [1, 2, 3] as [CGFloat])
+    func tileImageDrawsPatternAtItsScale(scale: CGFloat) throws {
+        // a pattern that is wrong in any flip, and at any other scale
+        let xml = """
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="16">
+              <pattern id="p" width="6" height="4" patternUnits="userSpaceOnUse">
+                <path d="M0 0h4v1h-3v2h-1z" fill="crimson"/>
+              </pattern>
+              <rect x="1" y="1" width="22" height="14" fill="url(#p)"/>
+            </svg>
+            """
+        let svg = try #require(SVG(xml: xml))
+        let ctx = try Self.makeContext(width: 1, height: 1)
+        let tile = try #require(ctx.makeTileImage(svg, from: CGRect(origin: .zero, size: svg.size), scale: scale))
+
+        let data = try svg.pngData(scale: scale)
+        let source = try #require(CGImageSourceCreateWithData(data as CFData, nil))
+        let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        #expect(tile.width == image.width)
+
+        // a tile is drawn upwards, as the context it is repeated in draws its image
+        func pixels(_ image: CGImage, flipped: Bool = false) throws -> [UInt8] {
+            let ctx = try Self.makeContext(width: image.width, height: image.height)
+            if flipped {
+                ctx.translateBy(x: 0, y: CGFloat(image.height))
+                ctx.scaleBy(x: 1, y: -1)
+            }
+            ctx.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            let data = try #require(ctx.data)
+            let count = image.width * image.height * 4
+            return Array(UnsafeBufferPointer(start: data.assumingMemoryBound(to: UInt8.self), count: count))
+        }
+        #expect(Self.maxDifference(try pixels(tile, flipped: true), try pixels(image)) <= 2)
     }
 
     // red top-left quarter, blue along the bottom: wrong in any flip or mirror

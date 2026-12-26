@@ -56,6 +56,8 @@ public struct Options: Equatable, Sendable {
 
     /// Whether resvg is a reference at all; WebKit only when false.
     public var usesResvg: Bool { resvgCLI || resvgPNG != nil }
+    /// Render SwiftDraw as its SwiftUI views draw (`--canvas`): Tools/canvas-render in place of swiftdrawcli.
+    public var canvas = false
     public var swiftdrawPath: URL?
     public var webkitRenderPath: URL?
     public var resvgPath: URL?
@@ -109,6 +111,7 @@ public struct Options: Equatable, Sendable {
             case "--max": o.maxDimension = try number(a) { $0 >= 1 }
             case "--font-smoothing": o.fontSmoothing = true
             case "--html": o.html = true
+            case "--canvas": o.canvas = true
             case "--out": o.out = try path(a)
             case "--resvg": o.resvgCLI = true
             case "--resvg-png":
@@ -167,6 +170,11 @@ public struct Options: Equatable, Sendable {
               report what changed. Exits 1 if any file regressed: moved further from a reference by more
               than --tolerance percentage points without moving closer to the other.
 
+        swiftui:
+          --canvas                render SwiftDraw as its SwiftUI views draw: an SVGView drawn by ImageRenderer
+                                  (Tools/canvas-render, built against each SwiftDraw revision) in place of
+                                  swiftdrawcli. Covers the Canvas and the filters SwiftUI applies.
+
         references:
           WebKit always (Tools/webkit-render, built on first use). It also decides each SVG's size.
           --resvg                 also score against resvg (on PATH; brew install resvg)
@@ -186,7 +194,8 @@ public struct Options: Equatable, Sendable {
           still shown, for information.
 
         renderers (built or found automatically; override with a path):
-          --swiftdraw-path BIN    a swiftdrawcli binary to score instead of building one
+          --swiftdraw-path BIN    a swiftdrawcli binary to score instead of building one (with --canvas,
+                                  a canvas-render binary)
           --webkit-render-path BIN
           --resvg-path BIN        (implies --resvg)
 

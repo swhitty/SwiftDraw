@@ -356,6 +356,9 @@ extension CommandLine {
         if modifiers.keys.contains(.disableFilters) {
             options.insert(.disableFilters)
         }
+        if modifiers.keys.contains(.softwareFilters) {
+            options.insert(.softwareFilters)
+        }
 
         return options
     }

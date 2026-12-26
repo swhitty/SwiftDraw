@@ -102,6 +102,49 @@ extension LayerTree.Gradient {
         return LayerTree.Gradient(stops: result)
     }
 
+    /// Stops that draw this gradient where colours between stops are interpolated premultiplied by their
+    /// alpha, as the `CGContext` of a SwiftUI `Canvas` does, and unchanged where they are not, as in a
+    /// bitmap. SVG interpolates colour and alpha apart, so between two stops that differ in both, stops
+    /// are added along that line until the premultiplied colour is within `tolerance`.
+    ///
+    /// For a gradient ready to draw (`resolved(using:)`), whose colours carry the opacity of their stops.
+    func straightAlpha(tolerance: LayerTree.Float = 0.5 / 255) -> LayerTree.Gradient {
+        let space = colorSpace
+        let colors = stops.map { Self.components(of: $0.color, opacity: 1, in: space) }
+        var result = [Stop]()
+        for (index, stop) in stops.enumerated() {
+            if index > 0, stop.offset > stops[index - 1].offset {
+                let from = colors[index - 1]
+                let to = colors[index]
+                // premultiplied and straight interpolation differ most halfway, by Δalpha × Δcolour / 4
+                let d = to - from
+                let error = abs(d.w) * max(abs(d.x), max(abs(d.y), abs(d.z))) / 4
+                let spans = (error / tolerance).squareRoot()
+                let limit = Self.maxStraightAlphaSpans
+                // not a number (from a stop that is not) divides nothing
+                let count = spans >= LayerTree.Float(limit) ? limit : (spans > 0 ? Int(spans.rounded(.up)) : 1)
+                for step in stride(from: 1, to: count, by: 1) {
+                    let t = LayerTree.Float(step) / LayerTree.Float(count)
+                    let c = from + d * t
+                    // grays stay gray, for the bitmap of a mask
+                    let color: LayerTree.Color
+                    if case .gray = stops[index - 1].color, case .gray = stop.color {
+                        color = .gray(white: c.x, a: c.w)
+                    } else {
+                        color = .rgba(r: c.x, g: c.y, b: c.z, a: c.w, space: space)
+                    }
+                    let offset = stops[index - 1].offset + (stop.offset - stops[index - 1].offset) * t
+                    result.append(Stop(offset: offset, color: color, opacity: 1))
+                }
+            }
+            result.append(stop)
+        }
+        return LayerTree.Gradient(stops: result, interpolation: interpolation)
+    }
+
+    /// Most spans `straightAlpha` divides the span between two stops into.
+    static var maxStraightAlphaSpans: Int { 16 }
+
     func interpolate(_ a: Components, _ b: Components, _ t: LayerTree.Float) -> Components {
         switch interpolation {
         case .sRGB:

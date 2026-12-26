@@ -269,19 +269,18 @@ struct CGFilterLayerCacheTests {
     }
 
     @Test
-    func matchingPopSkipsNestedLayers() throws {
+    func subtreeOfFilterHoldsNestedFilters() throws {
         let svg = try #require(SVG(xml: Self.filtered))
-        let commands = svg.commands
+        let tree = svg.tree
         let first = try #require(
-            commands.firstIndex {
-                if case .pushFilterLayer = $0 { return true } else { return false }
+            tree.nodes.firstIndex {
+                if case .group(let group, _) = $0 { group.filter != nil } else { false }
             }
         )
-        let end = try #require(RendererCommand.matchingPop(in: commands, from: first))
-        let pushes = commands[first...end].filter { if case .pushFilterLayer = $0 { true } else { false } }.count
-        let pops = commands[first...end].filter { if case .popFilterLayer = $0 { true } else { false } }.count
-        #expect(pushes == pops)
-        #expect(pushes == 2)
+        let filters = tree.nodes[tree.subtree(at: first)].filter {
+            if case .group(let group, _) = $0 { group.filter != nil } else { false }
+        }
+        #expect(filters.count == 2)
     }
 
     // a filter nested inside another, then a sibling filter

@@ -38,9 +38,9 @@ public struct RenderCache: Sendable {
         try? JSONEncoder().encode(meta).write(to: dir.appendingPathComponent("\(key).json"), options: .atomic)
     }
 
-    /// A cached swiftdrawcli binary for a SwiftDraw commit.
-    public func swiftdrawBinary(sha: String) -> URL? {
-        root?.appendingPathComponent("swiftdrawcli/\(sha)/swiftdrawcli")
+    /// A cached binary (swiftdrawcli, or canvas-render) for a SwiftDraw commit.
+    public func swiftdrawBinary(sha: String, name: String = "swiftdrawcli") -> URL? {
+        root?.appendingPathComponent("\(name)/\(sha)/\(name)")
     }
 
     public static func hash(_ data: Data) -> String {

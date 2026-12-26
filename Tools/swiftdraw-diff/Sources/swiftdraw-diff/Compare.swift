@@ -28,6 +28,7 @@ struct Comparer {
             let sha = try await git(["rev-parse", "--verify", "\(options.base)^{commit}"], in: session.repo.root)
             base = try await SwiftDrawRenderer.prepare(
                 .commit(ref: options.base, sha: sha),
+                kind: options.canvas ? .canvas : .cli,
                 slot: "base",
                 repo: session.repo,
                 cache: session.cache,
@@ -36,6 +37,7 @@ struct Comparer {
         } else {
             base = try await SwiftDrawRenderer.prepare(
                 baseRevision,
+                kind: options.canvas ? .canvas : .cli,
                 slot: "base",
                 repo: session.repo,
                 cache: session.cache,
@@ -44,6 +46,7 @@ struct Comparer {
         }
         let head = try await SwiftDrawRenderer.prepare(
             headRevision,
+            kind: options.canvas ? .canvas : .cli,
             slot: "head",
             repo: session.repo,
             cache: session.cache,

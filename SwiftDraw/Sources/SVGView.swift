@@ -37,8 +37,8 @@ public struct SVGView: View {
     /// Draws an SVG from a bundle.
     ///
     /// - Parameter fonts: The fonts to use for the families the SVG asks for; `SVGFonts.default` when nil.
-    public init(_ name: String, bundle: Bundle = .main, fonts: SVGFonts? = nil) {
-        self.svg = SVG(named: name, in: bundle, fonts: fonts)
+    public init(_ name: String, bundle: Bundle = .main, options: SVG.Options = .default, fonts: SVGFonts? = nil) {
+        self.svg = SVG(named: name, in: bundle, options: options, fonts: fonts)
     }
 
     public init(svg: SVG) {
@@ -140,7 +140,9 @@ public struct SVGView: View {
         if #available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *) {
             Canvas(
                 opaque: false,
-                colorMode: .linear,
+                // GraphicsContext applies a colour matrix in the canvas's working space, whatever the filter's
+                // options: a linear canvas would apply the sRGB matrices of CSS filter functions to linear values
+                colorMode: svg.hasCanvasFilters ? .nonLinear : .linear,
                 rendersAsynchronously: false
             ) { ctx, size in
                 ctx.draw(
@@ -155,9 +157,9 @@ public struct SVGView: View {
                     filters: CanvasFilters(
                         cache: .shared(for: svg, size: size),
                         defersMisses: filterFills == 0,
-                        onDeferred: { fill in
+                        onDeferred: { fills in
                             Task {
-                                await fill.perform()
+                                await CGFilterLayerFill.perform(fills)
                                 didFillFilters()
                             }
                         }
@@ -193,8 +195,12 @@ public struct SVGView: View {
 public extension GraphicsContext {
 
     func draw(_ svg: SVG, in rect: CGRect? = nil) {
-        withCGContext {
-            $0.draw(svg, in: rect)
+        // an SVG with filters this context has an equivalent of is drawn as layers it filters
+        if drawCanvasFilters(of: svg, in: rect ?? CGRect(origin: .zero, size: svg.size), filters: nil) {
+            return
+        }
+        withTransformedCGContext { context, baseCTM in
+            context.draw(svg, in: rect, baseCTM: baseCTM)
         }
     }
 
@@ -213,25 +219,64 @@ public extension GraphicsContext {
     }
 }
 
+@available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)
+extension GraphicsContext {
+
+    /// Calls `body` with a `CGContext` whose CTM includes the transform of this context, and the CTM it
+    /// had without it: the context's default space, which CGPattern matrices are relative to.
+    ///
+    /// Within `withCGContext` the context's own transform is applied to what CoreGraphics draws, without
+    /// being part of the CTM: the clip bounds CoreGraphics reports are those of the canvas, whatever the
+    /// transform. Masks and filter layers size their bitmaps from them, so would be cut off where the
+    /// transform moves the drawing out of those bounds.
+    func withTransformedCGContext(_ body: (CGContext, _ baseCTM: CGAffineTransform) -> Void) {
+        let transform = transform
+        // nothing is visible through a transform that cannot be inverted
+        guard abs(transform.a * transform.d - transform.b * transform.c) > 0 else { return }
+        var context = self
+        context.transform = .identity
+        context.withCGContext { cgContext in
+            let baseCTM = cgContext.ctm
+            cgContext.concatenate(transform)
+            body(cgContext, baseCTM)
+        }
+    }
+}
+
 // How a Canvas draw uses a filter layer cache
 struct CanvasFilters {
     var cache: CGFilterLayerCache
     // filter layers missing from the cache are drawn unfiltered, then filled in the background by onDeferred
     var defersMisses: Bool
-    var onDeferred: @Sendable (CGFilterLayerFill) -> Void
+    var onDeferred: @Sendable ([CGFilterLayerFill]) -> Void
 }
 
 @available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)
 extension GraphicsContext {
 
     func draw(_ svg: SVG, in rect: CGRect, capInsets: EdgeInsets, byTiling: Bool, filters: CanvasFilters?) {
+        // An SVG with filters this context has an equivalent of is drawn as layers it filters.
+        // Tiles and slices are drawn with CoreGraphics, which filters them itself.
+        if capInsets == EdgeInsets(), !byTiling, drawCanvasFilters(of: svg, in: rect, filters: filters) {
+            return
+        }
         // a Canvas context is not a bitmap: its CTM need not carry the display scale tiles are rasterized at
         let scale = environment.displayScale
         let insets = (capInsets.top, capInsets.leading, capInsets.bottom, capInsets.trailing)
+        let transform = transform
         let draw: @Sendable (CGContext, CGFilterLayerDraw?) -> Void = { context, filters in
-            context.draw(svg, in: rect, capInsets: insets, byTiling: byTiling, tileScale: scale, filters: filters)
+            context.draw(
+                svg,
+                in: rect,
+                capInsets: insets,
+                byTiling: byTiling,
+                tileScale: scale,
+                // of the context this draws in, which is a bitmap when a fill replays it
+                baseCTM: transform.inverted().concatenating(context.ctm),
+                filters: filters
+            )
         }
-        withCGContext { context in
+        withTransformedCGContext { context, _ in
             guard let filters else {
                 draw(context, nil)
                 return
@@ -242,7 +287,7 @@ extension GraphicsContext {
             let layers = CGFilterLayerDraw(filters.cache, defersMisses: fill != nil)
             draw(context, layers)
             if layers.didDefer, let fill {
-                filters.onDeferred(fill)
+                filters.onDeferred([fill])
             }
         }
     }

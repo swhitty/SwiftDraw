@@ -58,6 +58,12 @@ struct OptionsTests {
     }
 
     @Test
+    func canvas() throws {
+        #expect(try Self.parse(["a.svg"]).canvas == false)
+        #expect(try Self.parse(["compare", "--canvas", "a.svg"]).canvas)
+    }
+
+    @Test
     func rendererPaths() throws {
         let o = try Self.parse([
             "--swiftdraw-path", "/bin/sd", "--webkit-render-path", "/bin/wr", "--no-cache", "a.svg",

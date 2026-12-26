@@ -203,6 +203,7 @@ Options:
 
  --hide-unsupported-filters   hide elements with unsupported filters.
  --disable-filters            draw elements with filters without applying them.
+ --software-filters           swiftui code only: leave out the filters SwiftUI would draw, as other code does.
 
 Available keys for --format swift:
  --api                api of generated code:  swiftui | appkit | uikit

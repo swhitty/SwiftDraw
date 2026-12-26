@@ -57,7 +57,7 @@ extension CGContext {
                 y: rect.height / svg.size.height
             )
         }
-        renderer.perform(svg.commands)
+        renderer.perform(svg)
 
         restoreGState()
     }
@@ -82,14 +82,23 @@ public extension CGContext {
 extension CGContext {
 
     /// `tileScale` is the device pixels per point to rasterize a tile at; nil reads it from the CTM.
-    func draw(_ svg: SVG, in rect: CGRect, byTiling: Bool, tileScale: CGFloat?, filters: CGFilterLayerDraw? = nil) {
+    /// `baseCTM` is the context's default space (see `CGRenderer`); nil uses the current CTM.
+    func draw(
+        _ svg: SVG,
+        in rect: CGRect,
+        byTiling: Bool,
+        tileScale: CGFloat?,
+        baseCTM: CGAffineTransform? = nil,
+        filters: CGFilterLayerDraw? = nil
+    ) {
         guard byTiling else {
-            draw(svg, in: rect, baseCTM: nil, filters: filters)
+            draw(svg, in: rect, baseCTM: baseCTM, filters: filters)
             return
         }
         filters?.cache.prepare(for: svg, size: rect.size)
         let size = svg.size
         guard size.width > 0, size.height > 0 else { return }
+        let baseCTM = baseCTM ?? ctm
 
         // whole tiles from rect's origin, the last row and column may overhang rect
         let grid = CGRect(
@@ -101,7 +110,14 @@ extension CGContext {
         )
         saveGState()
         clip(to: grid)
-        drawTiles(svg, from: CGRect(origin: .zero, size: size), in: grid, tileScale: tileScale, filters: filters)
+        drawTiles(
+            svg,
+            from: CGRect(origin: .zero, size: size),
+            in: grid,
+            tileScale: tileScale,
+            baseCTM: baseCTM,
+            filters: filters
+        )
         restoreGState()
     }
 
@@ -111,58 +127,48 @@ extension CGContext {
         capInsets: (top: CGFloat, left: CGFloat, bottom: CGFloat, right: CGFloat),
         byTiling: Bool,
         tileScale: CGFloat?,
+        baseCTM: CGAffineTransform? = nil,
         filters: CGFilterLayerDraw? = nil
     ) {
         guard capInsets != (0, 0, 0, 0) else {
-            draw(svg, in: rect, byTiling: byTiling, tileScale: tileScale, filters: filters)
+            draw(svg, in: rect, byTiling: byTiling, tileScale: tileScale, baseCTM: baseCTM, filters: filters)
             return
         }
         filters?.cache.prepare(for: svg, size: rect.size)
 
         let source = Slice9(source: CGRect(origin: .zero, size: svg.size), capInsets: capInsets)
         let dest = Slice9(source: rect, capInsets: capInsets)
+        let baseCTM = baseCTM ?? ctm
 
-        draw(svg, from: source.topLeft, in: dest.topLeft, byTiling: false, tileScale: tileScale, filters: filters)
-        draw(svg, from: source.topMid, in: dest.topMid, byTiling: byTiling, tileScale: tileScale, filters: filters)
-        draw(svg, from: source.topRight, in: dest.topRight, byTiling: false, tileScale: tileScale, filters: filters)
-        draw(svg, from: source.midLeft, in: dest.midLeft, byTiling: byTiling, tileScale: tileScale, filters: filters)
-        draw(svg, from: source.center, in: dest.center, byTiling: byTiling, tileScale: tileScale, filters: filters)
-        draw(svg, from: source.midRight, in: dest.midRight, byTiling: byTiling, tileScale: tileScale, filters: filters)
-        draw(svg, from: source.bottomLeft, in: dest.bottomLeft, byTiling: false, tileScale: tileScale, filters: filters)
-        draw(
-            svg,
-            from: source.bottomMid,
-            in: dest.bottomMid,
-            byTiling: byTiling,
-            tileScale: tileScale,
-            filters: filters
-        )
-        draw(
-            svg,
-            from: source.bottomRight,
-            in: dest.bottomRight,
-            byTiling: false,
-            tileScale: tileScale,
-            filters: filters
-        )
-    }
-
-    private func draw(
-        _ svg: SVG,
-        from source: CGRect,
-        in rect: CGRect,
-        byTiling: Bool,
-        tileScale: CGFloat?,
-        filters: CGFilterLayerDraw?
-    ) {
-        saveGState()
-        clip(to: [rect])
-        if byTiling {
-            drawTiles(svg, from: source, in: rect, tileScale: tileScale, filters: filters)
-        } else {
-            drawStretched(svg, from: source, in: rect, filters: filters)
+        // the slices at the corners are never tiled
+        let slices: [(source: CGRect, dest: CGRect, tiles: Bool)] = [
+            (source.topLeft, dest.topLeft, false),
+            (source.topMid, dest.topMid, byTiling),
+            (source.topRight, dest.topRight, false),
+            (source.midLeft, dest.midLeft, byTiling),
+            (source.center, dest.center, byTiling),
+            (source.midRight, dest.midRight, byTiling),
+            (source.bottomLeft, dest.bottomLeft, false),
+            (source.bottomMid, dest.bottomMid, byTiling),
+            (source.bottomRight, dest.bottomRight, false),
+        ]
+        for slice in slices {
+            saveGState()
+            clip(to: [slice.dest])
+            if slice.tiles {
+                drawTiles(
+                    svg,
+                    from: slice.source,
+                    in: slice.dest,
+                    tileScale: tileScale,
+                    baseCTM: baseCTM,
+                    filters: filters
+                )
+            } else {
+                drawStretched(svg, from: slice.source, in: slice.dest, baseCTM: baseCTM, filters: filters)
+            }
+            restoreGState()
         }
-        restoreGState()
     }
 
     // draws source of svg at its own size, repeated from rect's origin across the clip.
@@ -174,6 +180,7 @@ extension CGContext {
         from source: CGRect,
         in rect: CGRect,
         tileScale: CGFloat?,
+        baseCTM: CGAffineTransform,
         filters: CGFilterLayerDraw?
     ) {
         guard source.width > 0, source.height > 0 else { return }
@@ -190,19 +197,25 @@ extension CGContext {
         for tile in tiles {
             saveGState()
             clip(to: tile)
-            drawStretched(svg, from: source, in: tile, filters: filters)
+            drawStretched(svg, from: source, in: tile, baseCTM: baseCTM, filters: filters)
             restoreGState()
         }
     }
 
-    private func drawStretched(_ svg: SVG, from source: CGRect, in rect: CGRect, filters: CGFilterLayerDraw?) {
+    private func drawStretched(
+        _ svg: SVG,
+        from source: CGRect,
+        in rect: CGRect,
+        baseCTM: CGAffineTransform,
+        filters: CGFilterLayerDraw?
+    ) {
         translateBy(x: rect.origin.x, y: rect.origin.y)
         scaleBy(
             x: rect.width / source.width,
             y: rect.height / source.height
         )
         translateBy(x: -source.minX, y: -source.minY)
-        CGRenderer(context: self, filters: filters).perform(svg.commands)
+        CGRenderer(context: self, baseCTM: baseCTM, filters: filters).perform(svg)
     }
 
     // source of svg rasterized at scale pixels per point. Drawn with draw(_:in:) the image lands
@@ -221,7 +234,8 @@ extension CGContext {
         }
         bitmap.scaleBy(x: CGFloat(width) / source.width, y: CGFloat(height) / source.height)
         bitmap.translateBy(x: -source.minX, y: -source.minY)
-        CGRenderer(context: bitmap, filters: filters).perform(svg.commands)
+        // the default space of a new bitmap is its pixel grid, which CGPattern matrices are relative to
+        CGRenderer(context: bitmap, baseCTM: .identity, filters: filters).perform(svg)
         return bitmap.makeImage()
     }
 

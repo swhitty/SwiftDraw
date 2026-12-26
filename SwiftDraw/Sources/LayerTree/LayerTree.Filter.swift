@@ -61,6 +61,9 @@ extension LayerTree {
         var region: Rect
         // the primary filter primitive tree (Filter Effects 1 §9.3); inputs only refer to earlier primitives
         var primitives: [Primitive]
+        /// Whether everything SourceGraphic draws is opaque (`LayerTree.Layer.hasOpaqueContents`): its alpha
+        /// is 1 or 0 but at the edges of shapes. Some filters draw the same in more ways for one that is.
+        var sourceIsOpaque = false
 
         var effects: [Effect] {
             primitives.map(\.effect)

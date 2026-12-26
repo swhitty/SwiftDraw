@@ -41,6 +41,7 @@ struct Reporter {
         let files = try Pipeline.inputs(options, dirs: dirs, base: false)
         let head = try await SwiftDrawRenderer.prepare(
             try await session.revision(options.head),
+            kind: options.canvas ? .canvas : .cli,
             slot: "head",
             repo: session.repo,
             cache: session.cache,
