@@ -44,6 +44,84 @@ struct LayerTreeGradientInterpolationTests {
     static let gray = LayerTree.Color(128, 128, 128)
     static let white = LayerTree.Color(255, 255, 255)
 
+    // MARK: - premultiplied interpolation
+
+    static let unchangedByStraightAlpha: [[Stop]] = [
+        // opaque
+        [Stop(offset: 0, color: black, opacity: 1), Stop(offset: 1, color: red, opacity: 1)],
+        // one colour fading
+        [Stop(offset: 0, color: red.withAlpha(0), opacity: 1), Stop(offset: 1, color: red, opacity: 1)],
+        // one alpha
+        [
+            Stop(offset: 0, color: black.withAlpha(0.5), opacity: 1),
+            Stop(offset: 1, color: red.withAlpha(0.5), opacity: 1),
+        ],
+        // a step
+        [Stop(offset: 0.5, color: black.withAlpha(0), opacity: 1), Stop(offset: 0.5, color: red, opacity: 1)],
+    ]
+
+    @Test(arguments: unchangedByStraightAlpha)
+    func straightAlphaKeepsStopsThatInterpolateTheSame(_ stops: [Stop]) {
+        #expect(LayerTree.Gradient(stops: stops).straightAlpha().stops == stops)
+    }
+
+    @Test
+    func straightAlphaAddsStopsBetweenColoursFadingIntoAnother() {
+        let gradient = LayerTree.Gradient(
+            stops: [
+                Stop(offset: 0.2, color: .rgba(r: 0, g: 1, b: 0, a: 0, space: .srgb), opacity: 1),
+                Stop(offset: 0.6, color: .rgba(r: 1, g: 0, b: 0, a: 1, space: .srgb), opacity: 1),
+                Stop(offset: 1, color: .rgba(r: 1, g: 0, b: 0, a: 1, space: .srgb), opacity: 1),
+            ]
+        )
+        let straight = gradient.straightAlpha()
+
+        // √(Δalpha × Δcolour / 4 ÷ tolerance) spans between the first two stops, none between the last two
+        #expect(straight.stops.count == 14)
+        #expect(straight.stops.first == gradient.stops.first)
+        #expect(straight.stops.suffix(2) == gradient.stops.suffix(2))
+        #expect(straight.stops.map(\.offset) == straight.stops.map(\.offset).sorted())
+
+        // drawn premultiplied, the stops are within the tolerance of the gradient drawn straight
+        for step in 0...100 {
+            let offset = 0.2 + 0.4 * LayerTree.Float(step) / 100
+            let expected = Self.premultiplied(Self.sample(gradient, at: offset, premultiplied: false))
+            let drawn = Self.sample(straight, at: offset, premultiplied: true)
+            #expect(Self.maxDifference(expected, drawn) <= 0.5 / 255 + 1e-5)
+        }
+    }
+
+    @Test
+    func straightAlphaLimitsStops() {
+        let gradient = LayerTree.Gradient(
+            stops: [
+                Stop(offset: 0, color: .rgba(r: 0, g: 0, b: 0, a: 0, space: .srgb), opacity: 1),
+                Stop(offset: 1, color: .rgba(r: 1, g: 1, b: 1, a: 1, space: .srgb), opacity: 1),
+            ]
+        )
+        #expect(gradient.straightAlpha(tolerance: 0).stops.count == LayerTree.Gradient.maxStraightAlphaSpans + 1)
+    }
+
+    typealias Components = LayerTree.Gradient.Components
+
+    static func premultiplied(_ c: Components) -> Components {
+        Components(c.x * c.w, c.y * c.w, c.z * c.w, c.w)
+    }
+
+    /// The premultiplied colour at `offset` when stops are interpolated premultiplied, else the straight one.
+    static func sample(_ gradient: LayerTree.Gradient, at offset: LayerTree.Float, premultiplied: Bool) -> Components {
+        let colors = gradient.stops.map { stop -> Components in
+            let c = LayerTree.Gradient.components(of: stop.color, opacity: 1, in: .srgb)
+            return premultiplied ? Self.premultiplied(c) : c
+        }
+        guard let next = gradient.stops.firstIndex(where: { $0.offset >= offset }), next > 0 else {
+            return colors[0]
+        }
+        let from = gradient.stops[next - 1].offset
+        let t = (offset - from) / (gradient.stops[next].offset - from)
+        return colors[next - 1] + (colors[next] - colors[next - 1]) * t
+    }
+
     // MARK: - equal offsets
 
     static let equalOffsets: [(offsets: [LayerTree.Float], expected: [LayerTree.Float])] = [

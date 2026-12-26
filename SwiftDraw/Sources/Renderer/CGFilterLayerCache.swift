@@ -297,6 +297,17 @@ struct CGFilterLayerFill: Sendable {
         await cache.fill { fill.replay() }
     }
 
+    /// Fills the cache of the first with every fill, as one fill in the background: the draws of a
+    /// SwiftUI `Canvas` defer filter layers run by run.
+    static func perform(_ fills: [CGFilterLayerFill]) async {
+        guard let cache = fills.first?.cache else { return }
+        await cache.fill {
+            for fill in fills {
+                fill.replay()
+            }
+        }
+    }
+
     func replay() {
         let device = clip.applying(toDevice)
         guard

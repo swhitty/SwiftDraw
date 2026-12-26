@@ -1,0 +1,47 @@
+<svg width="400" height="240" viewBox="0 0 400 240" xmlns="http://www.w3.org/2000/svg">
+  <!-- Results a filter clamps or clips between primitives: each is clamped to 0...1 and clipped to the
+       filter region before the next primitive reads it. -->
+  <defs>
+    <!-- alpha above 1: a blur thresholded into blobs that join -->
+    <filter id="gooey" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="6"/>
+      <feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -7"/>
+    </filter>
+    <!-- colours above 1 are clamped before the second matrix halves them -->
+    <filter id="chain" color-interpolation-filters="sRGB">
+      <feColorMatrix values="3 0 0 0 0  0 3 0 0 0  0 0 3 0 0  0 0 0 1 0"/>
+      <feColorMatrix values="0.5 0 0 0 0  0 0.5 0 0 0  0 0 0.5 0 0  0 0 0 1 0"/>
+    </filter>
+    <!-- a shadow merged below a translucent shape in linearRGB, the default -->
+    <filter id="shadow">
+      <feDropShadow dx="6" dy="6" stdDeviation="3" flood-color="black" flood-opacity="0.8"/>
+    </filter>
+    <!-- the blur is clipped to the filter region before the offset moves it -->
+    <filter id="moved">
+      <feGaussianBlur stdDeviation="6"/>
+      <feOffset dx="8" dy="8"/>
+    </filter>
+    <!-- the offset is clipped to a region the size of the shape before the blur -->
+    <filter id="tight" x="0" y="0" width="1" height="1">
+      <feOffset dx="15"/>
+      <feGaussianBlur stdDeviation="5"/>
+    </filter>
+    <!-- colours above 1 at the translucent edges of a shape -->
+    <filter id="bright" color-interpolation-filters="sRGB">
+      <feComponentTransfer>
+        <feFuncR type="linear" slope="3"/><feFuncG type="linear" slope="3"/><feFuncB type="linear" slope="3"/>
+      </feComponentTransfer>
+    </filter>
+  </defs>
+  <rect width="400" height="240" fill="white"/>
+  <g filter="url(#gooey)" fill="rgb(40,90,160)">
+    <circle cx="50" cy="60" r="25"/>
+    <circle cx="95" cy="60" r="20"/>
+  </g>
+  <rect x="150" y="30" width="100" height="60" fill="rgb(120,160,200)" filter="url(#chain)"/>
+  <rect x="280" y="30" width="100" height="60" fill="#00ff00" fill-opacity="0.5" filter="url(#shadow)"/>
+  <rect x="20" y="150" width="100" height="60" fill="crimson" filter="url(#moved)"/>
+  <rect x="150" y="150" width="100" height="60" fill="teal" filter="url(#tight)"/>
+  <rect x="270" y="140" width="120" height="80" fill="#203040"/>
+  <circle cx="330" cy="180" r="30" fill="rgb(100,110,120)" filter="url(#bright)"/>
+</svg>

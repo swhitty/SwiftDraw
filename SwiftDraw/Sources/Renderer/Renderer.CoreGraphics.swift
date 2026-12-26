@@ -142,6 +142,8 @@ struct CGProvider: RendererTypeProvider {
     }
 
     func createGradient(from gradient: LayerTree.Gradient) -> CGGradient {
+        // drawn by a bitmap, which interpolates colour and alpha apart, and by a SwiftUI Canvas, which does not
+        let gradient = gradient.straightAlpha()
         let colors = gradient.stops.map { createColor(from: $0.color) } as CFArray
         var points = gradient.stops.map { createFloat(from: $0.offset) }
 

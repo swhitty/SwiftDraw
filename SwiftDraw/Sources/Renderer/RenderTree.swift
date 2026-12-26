@@ -42,6 +42,12 @@ struct RenderTree<Types: RendererTypes>: @unchecked Sendable {
 
     private(set) var nodes = [Node]()
 
+    /// Whether a `GraphicsContext` is to draw any filter of the tree.
+    private(set) var hasCanvasFilters = false
+
+    /// Whether one of them blurs a layer it stretches, which is right only along the axes of the canvas.
+    private(set) var hasStretchedCanvasFilters = false
+
     enum Node {
         /// A group: its descendants are the nodes that follow it, up to `end`.
         case group(Group, end: Int)
@@ -62,6 +68,10 @@ struct RenderTree<Types: RendererTypes>: @unchecked Sendable {
         var filter: LayerTree.FilterLayer?
         /// What the `feImage` primitives of the filter draw.
         var filterImages = [FilterImage]()
+        /// The filter as filters of a SwiftUI `GraphicsContext`, when one is to draw it.
+        var canvasFilters: [CanvasFilter]?
+        /// Whether a `GraphicsContext` is to draw the filter of this group or of one within it.
+        var hasCanvasFilters = false
     }
 
     struct Clip {
@@ -77,6 +87,14 @@ struct RenderTree<Types: RendererTypes>: @unchecked Sendable {
 }
 
 extension RenderTree {
+
+    /// The number of filters a `GraphicsContext` is to draw.
+    var canvasFilterCount: Int {
+        nodes.reduce(0) {
+            guard case .group(let group, _) = $1, group.canvasFilters != nil else { return $0 }
+            return $0 + 1
+        }
+    }
 
     /// The nodes of a group and its descendants, or of a leaf.
     func subtree(at index: Int) -> Range<Int> {
@@ -97,6 +115,12 @@ extension RenderTree.Group {
     /// Whether the group does anything to its contents.
     var isEmpty: Bool {
         !hasState && filter == nil
+    }
+
+    /// Whether no filter within the group can be drawn by a `GraphicsContext`: it is not given a mask,
+    /// and a filter SwiftDraw draws is drawn by CoreGraphics with all the group contains.
+    var blocksCanvasFilters: Bool {
+        mask != nil || (filter != nil && canvasFilters == nil)
     }
 
     /// The commands that begin the group, up to its filter.
@@ -217,12 +241,18 @@ extension RenderTree {
         // the indices of the groups begun and not ended
         private var open = [Int]()
 
+        /// The number of groups begun and not ended.
+        var depth: Int { open.count }
+
         mutating func draw(_ commands: [RendererCommand<Types>]) {
             guard !commands.isEmpty else { return }
             tree.nodes.append(.draw(commands))
         }
 
         mutating func beginGroup(_ group: Group) {
+            if group.canvasFilters?.contains(where: { $0.stretch != nil }) == true {
+                tree.hasStretchedCanvasFilters = true
+            }
             open.append(tree.nodes.count)
             tree.nodes.append(.group(group, end: tree.nodes.count + 1))
         }
@@ -230,6 +260,13 @@ extension RenderTree {
         mutating func endGroup() {
             guard let index = open.popLast(), case .group(let group, _) = tree.nodes[index] else { return }
             tree.nodes[index] = .group(group, end: tree.nodes.count)
+            // a filter for a GraphicsContext is drawn within every group around it
+            guard group.hasCanvasFilters else { return }
+            tree.hasCanvasFilters = true
+            if let parent = open.last, case .group(var outer, let end) = tree.nodes[parent] {
+                outer.hasCanvasFilters = true
+                tree.nodes[parent] = .group(outer, end: end)
+            }
         }
     }
 }

@@ -60,12 +60,20 @@ extension LayerTree {
 
         /// The commands that draw a layer, as a renderer performs them for its `RenderTree`.
         func renderCommands(for l: Layer, colorConverter c: any ColorConverter) -> [RendererCommand<P.Types>] {
-            renderTree(for: l, colorConverter: c).commands
+            renderTree(for: l, colorConverter: c, canvasFilters: .software).commands
         }
 
         /// The tree a renderer draws a layer from.
-        func renderTree(for l: Layer, colorConverter c: any ColorConverter) -> RenderTree<P.Types> {
+        ///
+        /// - Parameter canvasFilters: which filters are marked for a SwiftUI `GraphicsContext` to draw; those
+        ///   of the options when nil.
+        func renderTree(
+            for l: Layer,
+            colorConverter c: any ColorConverter,
+            canvasFilters: CanvasFilterMode? = nil
+        ) -> RenderTree<P.Types> {
             var builder = RenderTree<P.Types>.Builder()
+            var canvas = CanvasState(mode: canvasFilters ?? CanvasFilterMode(options))
 
             var stack: [RenderStep] = [
                 .beginLayer(l, c)
@@ -74,10 +82,14 @@ extension LayerTree {
             while let step = stack.popLast() {
                 switch step {
                 case let .beginLayer(layer, colorConverter):
-                    beginLayer(layer, colorConverter: colorConverter, builder: &builder, stack: &stack)
+                    beginLayer(layer, colorConverter: colorConverter, builder: &builder, canvas: &canvas, stack: &stack)
                 case let .contents(cmd):
                     builder.draw(cmd)
-                case .endLayer:
+                case let .endLayer(group, matrix):
+                    if group.blocksCanvasFilters {
+                        canvas.blocked -= 1
+                    }
+                    canvas.matrix = matrix
                     builder.endGroup()
                 }
             }
@@ -85,10 +97,24 @@ extension LayerTree {
             return builder.tree
         }
 
+        // What decides whether a GraphicsContext can draw the filter of a layer, as the layers are visited.
+        struct CanvasState {
+            var mode: CanvasFilterMode
+            // the groups begun and not ended that a GraphicsContext cannot draw the contents of
+            var blocked = 0
+            // the transforms of the groups begun and not ended
+            var matrix = LayerTree.Transform.Matrix.identity
+        }
+
+        /// The most groups a filter drawn by a `GraphicsContext` is nested within: it draws each group around
+        /// one by recursion, which hundreds of nested groups would run out of stack for on a small thread.
+        static var maxCanvasDepth: Int { 64 }
+
         private func beginLayer(
             _ layer: Layer,
             colorConverter: any ColorConverter,
             builder: inout RenderTree<P.Types>.Builder,
+            canvas: inout CanvasState,
             stack: inout [RenderStep]
         ) {
             let state = makeCommandState(for: layer, colorConverter: colorConverter)
@@ -107,6 +133,8 @@ extension LayerTree {
 
             var group = RenderTree<P.Types>.Group()
             group.transform = renderCommands(forTransforms: layer.transform)
+            let matrix = layer.transform.toMatrix().concatenated(canvas.matrix)
+            let axes = CanvasAxes(a: matrix.a, b: matrix.b, c: matrix.c, d: matrix.d)
             if state.hasOpacity {
                 group.opacity = provider.createFloat(from: layer.opacity)
             }
@@ -129,12 +157,27 @@ extension LayerTree {
                         )
                     }
                 }
+                // A GraphicsContext is given the transforms, clips and opacity of the groups around a
+                // filter it draws, but has no mask to give it, and SwiftDraw's filters are drawn by
+                // CoreGraphics with all they contain.
+                if canvas.blocked == 0, group.mask == nil, builder.depth < Self.maxCanvasDepth,
+                    let filters = filterLayer.canvasFilters(canvas.mode),
+                    // a GraphicsContext blurs along the axes of the canvas, not the filter's
+                    filters.canDraw(along: axes, mode: canvas.mode)
+                {
+                    group.canvasFilters = filters
+                    group.hasCanvasFilters = true
+                }
             }
 
             // a layer that does nothing to its contents needs no group
             if !group.isEmpty {
+                if group.blocksCanvasFilters {
+                    canvas.blocked += 1
+                }
                 builder.beginGroup(group)
-                stack.append(.endLayer)
+                stack.append(.endLayer(group, restoring: canvas.matrix))
+                canvas.matrix = matrix
             }
 
             //push render of all of the layer contents in reverse order
@@ -151,7 +194,7 @@ extension LayerTree {
         enum RenderStep {
             case beginLayer(LayerTree.Layer, any ColorConverter)
             case contents([RendererCommand<P.Types>])
-            case endLayer
+            case endLayer(RenderTree<P.Types>.Group, restoring: LayerTree.Transform.Matrix)
         }
 
         struct CommandState {
@@ -961,7 +1004,11 @@ extension LayerTree.FilterResolver {
             )
         }
 
-        return LayerTree.FilterLayer(region: filterRegion, primitives: primitives)
+        return LayerTree.FilterLayer(
+            region: filterRegion,
+            primitives: primitives,
+            sourceIsOpaque: layer.hasOpaqueContents
+        )
     }
 
     // Filter Effects 1 §9.4: x, y, width and height default to the union of the subregions of the inputs, or to

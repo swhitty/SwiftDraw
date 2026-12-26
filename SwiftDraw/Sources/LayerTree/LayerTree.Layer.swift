@@ -316,3 +316,66 @@ extension LayerTree.Shape: CustomDebugStringConvertible {
         }
     }
 }
+
+extension LayerTree.Layer {
+
+    /// Whether everything the contents draw is opaque, so what they draw has an alpha of 1 or 0 but at the
+    /// edges of shapes. False when it cannot be told: an image, a pattern, a mask or a filter within.
+    var hasOpaqueContents: Bool {
+        // a worklist, not recursion: groups can be nested deep enough to run out of stack
+        var pending = [self]
+        while let layer = pending.popLast() {
+            for contents in layer.contents {
+                switch contents {
+                case .shape(_, let stroke, let fill):
+                    guard fill.isOpaque, stroke.isOpaque else { return false }
+                case .text(_, _, let attributes):
+                    guard attributes.color.isOpaque || attributes.color == .none else { return false }
+                case .glyphs(let run):
+                    guard run.attributes.color.isOpaque || run.attributes.color == .none else { return false }
+                case .image:
+                    return false
+                case .layer(let child):
+                    guard child.opacity >= 1, child.mask == nil, child.filters.isEmpty else { return false }
+                    pending.append(child)
+                }
+            }
+        }
+        return true
+    }
+}
+
+extension LayerTree.FillAttributes {
+
+    // paints nothing, or nothing translucent
+    var isOpaque: Bool {
+        switch fill {
+        case .color(let color):
+            return color == .none || color.isOpaque
+        case .linearGradient(let gradient):
+            return opacity >= 1 && gradient.gradient.stops.allSatisfy(\.isOpaque)
+        case .radialGradient(let gradient):
+            return opacity >= 1 && gradient.gradient.stops.allSatisfy(\.isOpaque)
+        case .pattern:
+            return false
+        }
+    }
+}
+
+extension LayerTree.StrokeAttributes {
+
+    // paints nothing, or nothing translucent
+    var isOpaque: Bool {
+        guard width > 0 else { return true }
+        switch color {
+        case .color(let color):
+            return color == .none || color.isOpaque
+        case .linearGradient(let gradient):
+            return opacity >= 1 && gradient.gradient.stops.allSatisfy(\.isOpaque)
+        case .radialGradient(let gradient):
+            return opacity >= 1 && gradient.gradient.stops.allSatisfy(\.isOpaque)
+        case .pattern:
+            return false
+        }
+    }
+}

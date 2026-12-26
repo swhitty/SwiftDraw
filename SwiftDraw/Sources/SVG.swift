@@ -56,6 +56,21 @@ public struct SVG: Hashable, Sendable {
         return transform.isIdentity ? commands : [.concatenate(transform: transform)] + commands
     }
 
+    // Whether a SwiftUI GraphicsContext is to draw any of the filters: none when created with
+    // Options.softwareFilters, or where its filters were not measured.
+    var hasCanvasFilters: Bool {
+        Self.hasNativeFilters && tree.hasCanvasFilters
+    }
+
+    // The systems the filters of GraphicsContext were measured on: the order they apply in, the radius of
+    // a blur, when a colour matrix is clamped. Earlier ones are given SwiftDraw's own filters.
+    private static var hasNativeFilters: Bool {
+        if #available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *) {
+            return true
+        }
+        return false
+    }
+
     /// Loads an SVG file, using the copy in `SVGGCache.shared` when the file was loaded before with the
     /// same options and fonts.
     ///
@@ -120,6 +135,25 @@ public struct SVG: Hashable, Sendable {
         /// Draws elements that reference a `<filter>` without applying it, as SwiftDraw did before filters were rendered.
         /// Skips the offscreen filter layers, and takes precedence over `hideUnsupportedFilters`.
         public static var disableFilters: Options { Options(rawValue: 1 << 1) }
+        /// Draws every filter with SwiftDraw's own implementation, as images, PDF, UIKit and AppKit do.
+        ///
+        /// Without it SwiftUI draws the filters its `GraphicsContext` draws the same: see
+        /// `preferSwiftUIFilters`. Use it if one of those looks wrong; it takes precedence.
+        public static var softwareFilters: Options { Options(rawValue: 1 << 2) }
+
+        /// Draws every filter SwiftUI's `GraphicsContext` has an equivalent of with it, where the result may
+        /// differ a little from SwiftDraw's own filters, which are true to SVG: SwiftUI's take far less
+        /// work, most of all while the size of a view changes.
+        ///
+        /// Without it SwiftUI draws only the filters it draws as SwiftDraw does. Either way that applies to
+        /// `SVGView` and `GraphicsContext.draw(_:in:)` on iOS 17, macOS 14, tvOS 17 and watchOS 10 or
+        /// later; tiled and 9-sliced views always use SwiftDraw's. Generated SwiftUI code has no other
+        /// filters, so always draws those SwiftUI has an equivalent of.
+        ///
+        /// A `Canvas` you draw into yourself should have the colour mode `.nonLinear`, or use
+        /// `softwareFilters`: a linear canvas applies every colour matrix to linear values, those of filters
+        /// in sRGB included.
+        public static var preferSwiftUIFilters: Options { Options(rawValue: 1 << 3) }
 
         public static var `default`: Options { [] }
     }
@@ -225,6 +259,11 @@ public struct SVG: Sendable {
         /// Draws elements that reference a `<filter>` without applying it, as SwiftDraw did before filters were rendered.
         /// Skips the offscreen filter layers, and takes precedence over `hideUnsupportedFilters`.
         public static var disableFilters: Options { Options(rawValue: 1 << 1) }
+        /// Draws every filter with SwiftDraw's own implementation: generated SwiftUI code, which otherwise
+        /// draws the filters SwiftUI has an equivalent of, then draws without filters.
+        public static var softwareFilters: Options { Options(rawValue: 1 << 2) }
+        /// Draws every filter SwiftUI has an equivalent of with it, where the result may differ a little.
+        public static var preferSwiftUIFilters: Options { Options(rawValue: 1 << 3) }
 
         public static var `default`: Options { [] }
     }
