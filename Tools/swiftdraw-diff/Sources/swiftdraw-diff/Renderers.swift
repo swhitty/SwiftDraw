@@ -20,6 +20,7 @@ struct Repo: Sendable {
     var root: URL
     var toolDir: URL { root.appendingPathComponent("Tools/swiftdraw-diff") }
     var work: URL { toolDir.appendingPathComponent(".build") }
+    var canvasRender: URL { root.appendingPathComponent("Tools/canvas-render") }
 
     static func find() async throws -> Repo {
         let cwd = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
@@ -149,70 +150,121 @@ enum Revision: Sendable {
     case binary(URL)
 }
 
-/// A swiftdrawcli binary for one SwiftDraw revision.
+/// A binary that renders with one SwiftDraw revision: swiftdrawcli, or canvas-render with `--canvas`.
 struct SwiftDrawRenderer: Sendable {
+
+    /// How SwiftDraw draws.
+    enum Kind: Sendable {
+        /// swiftdrawcli: straight into a bitmap.
+        case cli
+        /// Tools/canvas-render: an `SVGView` drawn by SwiftUI.
+        case canvas
+    }
+
     var binary: URL
+    var kind = Kind.cli
     var label: String
     /// nil when its renders should not be cached (the working copy, or a binary given by path).
     var cacheID: String?
 
-    /// Builds (or finds the cached) swiftdrawcli for `revision`. `slot` names the reusable worktree.
+    /// Builds (or finds the cached) binary for `revision`. `slot` names the reusable worktree.
     static func prepare(
         _ revision: Revision,
+        kind: Kind,
         slot: String,
         repo: Repo,
         cache: RenderCache,
         scale: Int
     ) async throws -> SwiftDrawRenderer {
+        let name = kind == .cli ? "swiftdrawcli" : "canvas-render"
+        let suffix = kind == .cli ? "" : ", SVGView"
         switch revision {
         case let .binary(url):
-            return SwiftDrawRenderer(binary: url, label: url.path, cacheID: nil)
+            return SwiftDrawRenderer(binary: url, kind: kind, label: url.path, cacheID: nil)
 
         case .workingCopy:
             let sha = try await git(["rev-parse", "HEAD"], in: repo.root)
             let dirty =
                 !(try await git(["status", "--porcelain", "--", "SwiftDraw", "DOM", "Package.swift"], in: repo.root))
                 .isEmpty
-            step("Building swiftdrawcli (working copy)")
-            let scratch = repo.work.appendingPathComponent("swiftdrawcli-working")
-            try await check(
-                .name("swift"),
-                [
-                    "build", "-c", "release", "-q", "--product", "swiftdrawcli",
-                    "--package-path", repo.root.path, "--scratch-path", scratch.path,
-                ],
-                label: "swiftdrawcli build"
-            )
+            step("Building \(name) (working copy)")
+            let scratch = repo.work.appendingPathComponent("\(name)-working")
+            try await build(kind, swiftDraw: repo.root, scratch: scratch, repo: repo, label: "\(name) build")
             return SwiftDrawRenderer(
-                binary: scratch.appendingPathComponent("release/swiftdrawcli"),
-                label: "working copy (\(sha.prefix(7))\(dirty ? " + uncommitted changes" : ""))",
+                binary: scratch.appendingPathComponent("release/\(name)"),
+                kind: kind,
+                label: "working copy (\(sha.prefix(7))\(dirty ? " + uncommitted changes" : "")\(suffix))",
                 cacheID: nil
             )
 
         case let .commit(ref, sha):
-            let label = sha.hasPrefix(ref) ? String(sha.prefix(7)) : "\(ref) (\(sha.prefix(7)))"
-            let id = "swiftdraw-\(sha)-\(scale)x"
-            if let cached = cache.swiftdrawBinary(sha: sha), FileManager.default.isExecutableFile(atPath: cached.path) {
-                return SwiftDrawRenderer(binary: cached, label: label, cacheID: id)
+            let label = (sha.hasPrefix(ref) ? String(sha.prefix(7)) : "\(ref) (\(sha.prefix(7)))") + suffix
+            // canvas-render is this checkout's, whatever the revision of SwiftDraw it is built against
+            let key = kind == .cli ? sha : "\(sha)-canvas-\(try canvasRenderHash(repo))"
+            let id = "swiftdraw-\(key)-\(scale)x"
+            let cached = cache.swiftdrawBinary(sha: key, name: name)
+            if let cached, FileManager.default.isExecutableFile(atPath: cached.path) {
+                return SwiftDrawRenderer(binary: cached, kind: kind, label: label, cacheID: id)
             }
             let worktree = repo.work.appendingPathComponent("compare/\(slot)-src")
             try await prepareWorktree(worktree, sha: sha, repo: repo.root)
-            step("Building swiftdrawcli @ \(sha.prefix(7))")
-            try await check(
-                .name("swift"),
-                ["build", "-c", "release", "-q", "--product", "swiftdrawcli", "--package-path", worktree.path],
-                label: "swiftdrawcli build at \(sha.prefix(7))"
+            step("Building \(name) @ \(sha.prefix(7))")
+            let scratch =
+                kind == .cli
+                ? worktree.appendingPathComponent(".build")
+                : repo.work.appendingPathComponent("canvas-render-\(slot)")
+            try await build(
+                kind,
+                swiftDraw: worktree,
+                scratch: scratch,
+                repo: repo,
+                label: "\(name) build at \(sha.prefix(7))"
             )
-            let built = worktree.appendingPathComponent(".build/release/swiftdrawcli")
-            guard let cached = cache.swiftdrawBinary(sha: sha) else {
-                return SwiftDrawRenderer(binary: built, label: label, cacheID: nil)
+            let built = scratch.appendingPathComponent("release/\(name)")
+            guard let cached else {
+                return SwiftDrawRenderer(binary: built, kind: kind, label: label, cacheID: nil)
             }
             let fm = FileManager.default
             try fm.createDirectory(at: cached.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? fm.removeItem(at: cached)
             try fm.copyItem(at: built, to: cached)
-            return SwiftDrawRenderer(binary: cached, label: label, cacheID: id)
+            return SwiftDrawRenderer(binary: cached, kind: kind, label: label, cacheID: id)
         }
+    }
+
+    /// Builds swiftdrawcli from the SwiftDraw checkout at `swiftDraw`, or canvas-render against it.
+    private static func build(_ kind: Kind, swiftDraw: URL, scratch: URL, repo: Repo, label: String) async throws {
+        switch kind {
+        case .cli:
+            try await check(
+                .name("swift"),
+                [
+                    "build", "-c", "release", "-q", "--product", "swiftdrawcli",
+                    "--package-path", swiftDraw.path, "--scratch-path", scratch.path,
+                ],
+                label: label
+            )
+        case .canvas:
+            // canvas-render's Package.swift takes the SwiftDraw it depends on from SWIFTDRAW_PATH
+            try await check(
+                .name("env"),
+                [
+                    "SWIFTDRAW_PATH=\(swiftDraw.path)",
+                    "swift", "build", "-c", "release", "-q", "--product", "canvas-render",
+                    "--package-path", repo.canvasRender.path, "--scratch-path", scratch.path,
+                ],
+                label: label
+            )
+        }
+    }
+
+    /// Identifies canvas-render's own sources in the cache.
+    private static func canvasRenderHash(_ repo: Repo) throws -> String {
+        let files = ["Package.swift", "Sources/canvas-render/main.swift"]
+        let data = try files.reduce(into: Data()) {
+            $0.append(try Data(contentsOf: repo.canvasRender.appendingPathComponent($1)))
+        }
+        return String(RenderCache.hash(data).prefix(12))
     }
 
     /// Reuses one worktree per slot across runs so builds stay incremental.
@@ -243,7 +295,11 @@ struct SwiftDrawRenderer: Sendable {
             if let src = hit.png { try? FileManager.default.copyItem(at: src, to: png) }
             if !hit.meta.result.rendered || hit.png != nil { return (hit.meta.result, hit.meta.size) }
         }
-        var args = [file.svg.path, "--format", "png", "--scale", "\(scale)x", "--output", png.path]
+        var args: [String]
+        switch kind {
+        case .cli: args = [file.svg.path, "--format", "png", "--scale", "\(scale)x", "--output", png.path]
+        case .canvas: args = [file.svg.path, png.path, "--scale", "\(scale)"]
+        }
         if let size { args += ["--size", "\(size.width)x\(size.height)"] }
         let result: RenderResult
         var rendered = size

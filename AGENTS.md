@@ -12,6 +12,7 @@ Guidance for coding agents working in this repository.
 - `Samples.bundle/` — sample SVGs covering supported features; used for rendering comparisons.
 - `Tools/swiftdraw-diff/` — dev-only package that compares SwiftDraw's rendering with WebKit and resvg (see below). Not part of the main package.
 - `Tools/webkit-render/` — dev-only SVG → PNG renderer using WebKit, run by `swiftdraw-diff`.
+- `Tools/canvas-render/` — dev-only SVG → PNG renderer that draws an `SVGView` with SwiftUI, run by `swiftdraw-diff --canvas`. It can also time the drawing (`--benchmark`).
 
 ## Build and test
 
@@ -98,6 +99,28 @@ swiftdraw-diff runs three renderers and diffs their PNGs:
 `--swiftdraw-path`, `--webkit-render-path` and `--resvg-path` use a given binary instead. WebKit, resvg and committed SwiftDraw renders are cached too; pass `--no-cache` to render everything.
 
 To score one revision without comparing, drop `compare`: `swiftdraw-diff Samples.bundle --resvg` scores the working copy, `--head 0.30.0` a tag or branch.
+
+### The SwiftUI path
+
+`swiftdrawcli` draws straight into a bitmap. `SVGView`, `GraphicsContext.draw(_:in:)` and generated SwiftUI code draw in a SwiftUI `Canvas`, which differs: SwiftUI applies the filters it has an equivalent of (unless `SVG.Options.softwareFilters`), and the canvas's `CGContext` is not a bitmap (it interpolates gradient colours premultiplied by their alpha, for one). For a change that can affect it (`SVGView*.swift`, `CanvasPlan.swift`, filters, gradients), also run with `--canvas`:
+
+```bash
+Tools/swiftdraw-diff/.build/release/swiftdraw-diff compare --canvas --base main --resvg Samples.bundle
+```
+
+`--canvas` renders both revisions with `canvas-render` (`Tools/canvas-render`), an `SVGView` drawn by `ImageRenderer`, in place of `swiftdrawcli`; everything else is the same. `canvas-render` uses SwiftDraw's public API only and is built from this checkout against each revision, so a base from before it existed works. It does not cover generated SwiftUI code, which draws the same commands but drops the filters SwiftUI has no equivalent of.
+
+To time the SwiftUI path, `canvas-render --benchmark` prints the time and CPU time of a first draw, a redraw and a draw at a new size, and the peak memory, for each file:
+
+```bash
+swift build -c release -q --package-path Tools/canvas-render
+```
+
+```bash
+Tools/canvas-render/.build/release/canvas-render --benchmark Samples.bundle/snake.svg Samples.bundle/monkey.svg --size 512x512
+```
+
+Add `--software-filters` for SwiftDraw's own filters. `SVGView` draws those in the background and keeps the results, so its frames stay cheap while the work shows only as CPU time and memory; add `--color-mode nonLinear` to draw with `GraphicsContext.draw(_:in:)`, which evaluates them on every draw. To compare with another revision, build against it: `SWIFTDRAW_PATH=<checkout> swift build -c release --package-path Tools/canvas-render --scratch-path <dir>`.
 
 A directory is searched recursively, and each file is named by its path inside it (`text/text-anchor/simple-case`), as are its outputs. So the whole [resvg test suite](https://github.com/linebender/resvg/tree/main/crates/resvg/tests/tests) is one run: `swiftdraw-diff <resvg>/crates/resvg/tests/tests --resvg`. To score against the suite's own PNGs instead, pass `--resvg-png sibling --scale 2` (they are 300×300, and WebKit sizes the 200×200 viewBox-only tests at 150×150 points). Add `--resvg` as well (recommended): the resvg CLI then renders the files whose PNG is missing or a different size, and every file containing `<text>`. The suite's PNGs were drawn with its own Noto fonts, while the CLI is given SwiftDraw's fallback fonts and a 16px default size. With `--resvg-png` alone, text is compared against those PNGs and the summary says so. Each file's resvg source is shown in the summary (`resvg CLI`) and recorded as `resvgSource` (`png` or `cli`) in `scores.json` and `compare.json`.
 

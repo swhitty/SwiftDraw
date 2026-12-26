@@ -4,6 +4,7 @@
 // It runs three SVG → PNG renderers and diffs their PNGs:
 //
 //   swiftdrawcli   built from this repo at each SwiftDraw revision (cached by commit)
+//                  (with --canvas: Tools/canvas-render, an SVGView drawn by SwiftUI, built against each)
 //   webkit-render  Tools/webkit-render, built on first use; also decides each SVG's size
 //   resvg          optional (--resvg), found on PATH (brew install resvg)
 //
