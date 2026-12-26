@@ -193,8 +193,8 @@ public struct SVGView: View {
 public extension GraphicsContext {
 
     func draw(_ svg: SVG, in rect: CGRect? = nil) {
-        withCGContext {
-            $0.draw(svg, in: rect)
+        withTransformedCGContext { context, baseCTM in
+            context.draw(svg, in: rect, baseCTM: baseCTM)
         }
     }
 
@@ -213,6 +213,30 @@ public extension GraphicsContext {
     }
 }
 
+@available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)
+extension GraphicsContext {
+
+    /// Calls `body` with a `CGContext` whose CTM includes the transform of this context, and the CTM it
+    /// had without it: the context's default space, which CGPattern matrices are relative to.
+    ///
+    /// Within `withCGContext` the context's own transform is applied to what CoreGraphics draws, without
+    /// being part of the CTM: the clip bounds CoreGraphics reports are those of the canvas, whatever the
+    /// transform. Masks and filter layers size their bitmaps from them, so would be cut off where the
+    /// transform moves the drawing out of those bounds.
+    func withTransformedCGContext(_ body: (CGContext, _ baseCTM: CGAffineTransform) -> Void) {
+        let transform = transform
+        // nothing is visible through a transform that cannot be inverted
+        guard abs(transform.a * transform.d - transform.b * transform.c) > 0 else { return }
+        var context = self
+        context.transform = .identity
+        context.withCGContext { cgContext in
+            let baseCTM = cgContext.ctm
+            cgContext.concatenate(transform)
+            body(cgContext, baseCTM)
+        }
+    }
+}
+
 // How a Canvas draw uses a filter layer cache
 struct CanvasFilters {
     var cache: CGFilterLayerCache
@@ -228,10 +252,20 @@ extension GraphicsContext {
         // a Canvas context is not a bitmap: its CTM need not carry the display scale tiles are rasterized at
         let scale = environment.displayScale
         let insets = (capInsets.top, capInsets.leading, capInsets.bottom, capInsets.trailing)
+        let transform = transform
         let draw: @Sendable (CGContext, CGFilterLayerDraw?) -> Void = { context, filters in
-            context.draw(svg, in: rect, capInsets: insets, byTiling: byTiling, tileScale: scale, filters: filters)
+            context.draw(
+                svg,
+                in: rect,
+                capInsets: insets,
+                byTiling: byTiling,
+                tileScale: scale,
+                // of the context this draws in, which is a bitmap when a fill replays it
+                baseCTM: transform.inverted().concatenating(context.ctm),
+                filters: filters
+            )
         }
-        withCGContext { context in
+        withTransformedCGContext { context, _ in
             guard let filters else {
                 draw(context, nil)
                 return
