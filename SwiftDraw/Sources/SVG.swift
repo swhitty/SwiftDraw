@@ -42,9 +42,19 @@ import CoreGraphics
 public struct SVG: Hashable, Sendable {
     public private(set) var size: CGSize
 
-    // Array of commands that render the image
-    // see: Renderer.swift
-    var commands: [RendererCommand<CGTypes>]
+    // What a renderer draws the image from: made once, and shared by every copy.
+    // see: RenderTree.swift
+    private(set) var tree: RenderTree<CGTypes>
+
+    // From the space of the tree to that of the image, which sized, scaled, translated and expanded change
+    // in place of the tree.
+    private(set) var transform: CGAffineTransform = .identity
+
+    // The commands a renderer performs to draw the image.
+    var commands: [RendererCommand<CGTypes>] {
+        let commands = tree.commands
+        return transform.isIdentity ? commands : [.concatenate(transform: transform)] + commands
+    }
 
     /// Loads an SVG file, using the copy in `SVGGCache.shared` when the file was loaded before with the
     /// same options and fonts.
@@ -124,7 +134,7 @@ public extension SVG {
         let sy = s.height / size.height
 
         var copy = self
-        copy.commands.insert(.scale(sx: sx, sy: sy), at: 0)
+        copy.transform = transform.concatenating(CGAffineTransform(scaleX: sx, y: sy))
         copy.size = s
         return copy
     }
@@ -136,7 +146,7 @@ public extension SVG {
     func scaled(x: CGFloat, y: CGFloat) -> SVG {
         var copy = self
 
-        copy.commands.insert(.scale(sx: x, sy: y), at: 0)
+        copy.transform = transform.concatenating(CGAffineTransform(scaleX: x, y: y))
         copy.size = CGSize(
             width: size.width * x,
             height: size.height * y
@@ -146,7 +156,7 @@ public extension SVG {
 
     func translated(tx: CGFloat, ty: CGFloat) -> SVG {
         var copy = self
-        copy.commands.insert(.translate(tx: tx, ty: ty), at: 0)
+        copy.transform = transform.concatenating(CGAffineTransform(translationX: tx, y: ty))
         return copy
     }
 
@@ -161,7 +171,7 @@ public extension SVG {
         right: CGFloat = 0
     ) -> SVG {
         var copy = self
-        copy.commands.insert(.translate(tx: left, ty: top), at: 0)
+        copy.transform = transform.concatenating(CGAffineTransform(translationX: left, y: top))
         copy.size.width += left + right
         copy.size.height += top + bottom
         return copy
@@ -178,22 +188,18 @@ extension SVG {
     init(dom: DOM.SVG, options: Options, fonts: SVGFonts? = nil) {
         self.size = CGSize(width: dom.width, height: dom.height)
 
-        //To create the draw commands;
+        //To draw the image;
         // - XML is parsed into DOM.SVG
         // - DOM.SVG is converted into a LayerTree
-        // - LayerTree is converted into RenderCommands
-        // - RenderCommands are performed by Renderer (drawn to CGContext)
+        // - LayerTree is converted into a RenderTree
+        // - RenderTree is drawn by a Renderer (to a CGContext)
         let layer = LayerTree.Builder(svg: dom, fonts: SVGFonts.resolve(fonts)).makeLayer()
         let generator = LayerTree.CommandGenerator(
             provider: CGProvider(),
             size: LayerTree.Size(dom.width, dom.height),
             options: options
         )
-
-        let optimizer = LayerTree.CommandOptimizer<CGTypes>()
-        self.commands = optimizer.optimizeCommands(
-            generator.renderCommands(for: layer, colorConverter: .default)
-        )
+        self.tree = generator.renderTree(for: layer, colorConverter: .default)
     }
 }
 

@@ -42,6 +42,13 @@ extension [RendererCommand<CGTypes>] {
     }
 }
 
+extension RenderTree<CGTypes> {
+
+    var estimatedCost: Int {
+        commands.estimatedCost
+    }
+}
+
 extension CGPath {
 
     var estimatedCost: Int {

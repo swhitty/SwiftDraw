@@ -57,7 +57,7 @@ extension CGContext {
                 y: rect.height / svg.size.height
             )
         }
-        renderer.perform(svg.commands)
+        renderer.perform(svg)
 
         restoreGState()
     }
@@ -202,7 +202,7 @@ extension CGContext {
             y: rect.height / source.height
         )
         translateBy(x: -source.minX, y: -source.minY)
-        CGRenderer(context: self, filters: filters).perform(svg.commands)
+        CGRenderer(context: self, filters: filters).perform(svg)
     }
 
     // source of svg rasterized at scale pixels per point. Drawn with draw(_:in:) the image lands
@@ -221,7 +221,7 @@ extension CGContext {
         }
         bitmap.scaleBy(x: CGFloat(width) / source.width, y: CGFloat(height) / source.height)
         bitmap.translateBy(x: -source.minX, y: -source.minY)
-        CGRenderer(context: bitmap, filters: filters).perform(svg.commands)
+        CGRenderer(context: bitmap, filters: filters).perform(svg)
         return bitmap.makeImage()
     }
 

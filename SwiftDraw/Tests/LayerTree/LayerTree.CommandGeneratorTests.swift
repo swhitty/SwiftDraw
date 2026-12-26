@@ -45,20 +45,14 @@ struct LayerTreeCommandGeneratorTests {
     }
 
     @Test
-    func clipShapesMakeOneClipCommand() {
+    func clipShapesMakeOneClip() throws {
         let generator = LayerTree.CommandGenerator(provider: LayerTreeProvider(), size: .zero, options: .default)
         let circle = LayerTree.Shape.ellipse(within: .init(x: 0, y: 0, width: 10, height: 10))
         let rect = LayerTree.Shape.rect(within: .init(x: 20, y: 0, width: 10, height: 10), radii: .zero)
 
-        let commands = generator.renderCommands(forClip: [circle, rect], using: nil)
-        #expect(commands.count == 1)
-
-        if case .setClip(path: let path, rule: let rule) = commands[0] {
-            #expect(path == [circle, rect])
-            #expect(rule == .nonzero)
-        } else {
-            Issue.record("expected clip command")
-        }
+        let clip = try #require(generator.makeClip([circle, rect], using: nil))
+        #expect(clip.path == [circle, rect])
+        #expect(clip.rule == .nonzero)
     }
 
     @Test
@@ -240,11 +234,8 @@ struct LayerTreeCommandGeneratorTests {
 
 private extension LayerTree.CommandGenerator {
 
-    func renderCommands(
-        forClip shapes: [LayerTree.Shape],
-        using rule: LayerTree.FillRule?
-    ) -> [RendererCommand<P.Types>] {
-        renderCommands(forClip: shapes.map { LayerTree.ClipShape(shape: $0, transform: .identity) }, using: rule)
+    func makeClip(_ shapes: [LayerTree.Shape], using rule: LayerTree.FillRule?) -> RenderTree<P.Types>.Clip? {
+        makeClip(shapes.map { LayerTree.ClipShape(shape: $0, transform: .identity) }, using: rule)
     }
 }
 

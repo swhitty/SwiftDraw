@@ -56,7 +56,7 @@ public final class SVGGCache: Sendable {
         cache.setObject(
             Box(svg),
             forKey: Key(fileURL: fileURL, options: options, fonts: fonts),
-            cost: svg.commands.estimatedCost
+            cost: svg.tree.estimatedCost
         )
     }
 

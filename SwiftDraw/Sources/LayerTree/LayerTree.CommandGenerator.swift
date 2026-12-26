@@ -58,8 +58,14 @@ extension LayerTree {
             self.options = options
         }
 
+        /// The commands that draw a layer, as a renderer performs them for its `RenderTree`.
         func renderCommands(for l: Layer, colorConverter c: any ColorConverter) -> [RendererCommand<P.Types>] {
-            var commands = [RendererCommand<P.Types>]()
+            renderTree(for: l, colorConverter: c).commands
+        }
+
+        /// The tree a renderer draws a layer from.
+        func renderTree(for l: Layer, colorConverter c: any ColorConverter) -> RenderTree<P.Types> {
+            var builder = RenderTree<P.Types>.Builder()
 
             var stack: [RenderStep] = [
                 .beginLayer(l, c)
@@ -68,22 +74,21 @@ extension LayerTree {
             while let step = stack.popLast() {
                 switch step {
                 case let .beginLayer(layer, colorConverter):
-                    beginLayer(layer, colorConverter: colorConverter, commands: &commands, stack: &stack)
+                    beginLayer(layer, colorConverter: colorConverter, builder: &builder, stack: &stack)
                 case let .contents(cmd):
-                    commands.append(contentsOf: cmd)
-
-                case let .endLayer(_, state):
-                    endLayer(state, commands: &commands)
+                    builder.draw(cmd)
+                case .endLayer:
+                    builder.endGroup()
                 }
             }
 
-            return commands
+            return builder.tree
         }
 
         private func beginLayer(
             _ layer: Layer,
             colorConverter: any ColorConverter,
-            commands: inout [RendererCommand<P.Types>],
+            builder: inout RenderTree<P.Types>.Builder,
             stack: inout [RenderStep]
         ) {
             let state = makeCommandState(for: layer, colorConverter: colorConverter)
@@ -100,35 +105,36 @@ extension LayerTree {
                 logUnsupportedFilters(layer.filters)
             }
 
-            stack.append(.endLayer(layer, state))
-
-            if state.hasOpacity || state.hasTransform || state.hasClip || state.hasMask {
-                commands.append(.pushState)
+            var group = RenderTree<P.Types>.Group()
+            group.transform = renderCommands(forTransforms: layer.transform)
+            if state.hasOpacity {
+                group.opacity = provider.createFloat(from: layer.opacity)
             }
-
-            commands.append(contentsOf: renderCommands(forTransforms: layer.transform))
-            commands.append(contentsOf: renderCommands(forOpacity: layer.opacity))
-            commands.append(contentsOf: renderCommands(forClip: layer.clip, using: layer.clipRule))
-
+            group.clip = makeClip(layer.clip, using: layer.clipRule)
             if state.hasMask {
-                commands.append(contentsOf: renderCommands(forMask: layer.mask))
-                commands.append(.pushTransparencyLayer)
+                group.mask = makeMaskContents(for: layer.mask)
             }
 
             // filter is applied before clipping, masking and opacity
             if let filterLayer = state.filterLayer {
-                commands.append(.pushFilterLayer(filterLayer))
+                group.filter = filterLayer
                 // what each feImage draws, for the renderer to rasterize into the filter's pixels
                 for (index, primitive) in filterLayer.primitives.enumerated() {
                     if case .image(let image) = primitive.effect {
-                        commands.append(
-                            .filterImage(
+                        group.filterImages.append(
+                            .init(
                                 primitive: index,
                                 contents: renderCommands(for: image.layer, colorConverter: colorConverter)
                             )
                         )
                     }
                 }
+            }
+
+            // a layer that does nothing to its contents needs no group
+            if !group.isEmpty {
+                builder.beginGroup(group)
+                stack.append(.endLayer)
             }
 
             //push render of all of the layer contents in reverse order
@@ -142,29 +148,10 @@ extension LayerTree {
             }
         }
 
-        private func endLayer(_ state: CommandState, commands: inout [RendererCommand<P.Types>]) {
-            if state.filterLayer != nil {
-                commands.append(.popFilterLayer)
-            }
-
-            // composite the contents through the mask clip
-            if state.hasMask {
-                commands.append(.popTransparencyLayer)
-            }
-
-            if state.hasOpacity {
-                commands.append(.popTransparencyLayer)
-            }
-
-            if state.hasOpacity || state.hasTransform || state.hasClip || state.hasMask {
-                commands.append(.popState)
-            }
-        }
-
         enum RenderStep {
             case beginLayer(LayerTree.Layer, any ColorConverter)
             case contents([RendererCommand<P.Types>])
-            case endLayer(LayerTree.Layer, CommandState)
+            case endLayer
         }
 
         struct CommandState {
@@ -581,15 +568,6 @@ extension LayerTree {
             ]
         }
 
-        func renderCommands(forOpacity opacity: Float) -> [RendererCommand<P.Types>] {
-            guard opacity < 1.0 else { return [] }
-
-            return [
-                .setAlpha(provider.createFloat(from: opacity)),
-                .pushTransparencyLayer,
-            ]
-        }
-
         func renderCommands(forTransforms transforms: [Transform]) -> [RendererCommand<P.Types>] {
             return transforms.map { renderCommand(forTransform: $0) }
         }
@@ -613,18 +591,11 @@ extension LayerTree {
             }
         }
 
-        func renderCommands(forClip shapes: [ClipShape], using rule: FillRule?) -> [RendererCommand<P.Types>] {
-            guard !shapes.isEmpty else { return [] }
+        func makeClip(_ shapes: [ClipShape], using rule: FillRule?) -> RenderTree<P.Types>.Clip? {
+            guard !shapes.isEmpty else { return nil }
             let paths = shapes.map { makeCachedPath(from: $0.transformedShape) }
-
             let rule = provider.createFillRule(from: rule ?? .nonzero)
-
-            if paths.count == 1 {
-                return [.setClip(path: paths[0], rule: rule)]
-            } else {
-                let clipPath = provider.createPath(from: paths)
-                return [.setClip(path: clipPath, rule: rule)]
-            }
+            return .init(path: paths.count == 1 ? paths[0] : provider.createPath(from: paths), rule: rule)
         }
 
         // The mask contents are drawn with normal compositing in greyscale (colours converted to their luminance,
@@ -632,19 +603,17 @@ extension LayerTree {
         // combine as they would in colour.
         // The renderer turns the result into a clip; the masked contents are drawn into a transparency layer
         // within it, so they are masked as a group.
-        func renderCommands(forMask layer: Layer?) -> [RendererCommand<P.Types>] {
-            guard let layer = layer else { return [] }
-            //commands.append(contentsOf: renderCommands(forClip: layer.clip))
+        func makeMaskContents(for layer: Layer?) -> [RendererCommand<P.Types>]? {
+            guard let layer = layer else { return nil }
             let converter: any ColorConverter =
                 switch layer.maskType {
                 case .luminance: .luminance
                 case .linearLuminance: .linearLuminance
                 case .alpha: .alpha
                 }
-            let drawMask = layer.contents.flatMap {
+            return layer.contents.flatMap {
                 renderCommands(for: $0, colorConverter: converter)
             }
-            return [.clipToMask(drawMask)]
         }
 
         func canRenderMask(_ commands: [RendererCommand<P.Types>]) -> Bool {

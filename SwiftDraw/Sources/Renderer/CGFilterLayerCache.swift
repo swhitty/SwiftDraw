@@ -43,7 +43,7 @@ import SwiftDrawDOM
 final class CGFilterLayerCache: Sendable {
 
     struct Key: Equatable {
-        // the filter layer's pushFilterLayer command within the SVG's commands
+        // the filter layer's group within the SVG's tree
         var index: Int
         var toDevice: CGAffineTransform
         var deviceRect: CGRect
@@ -62,7 +62,7 @@ final class CGFilterLayerCache: Sendable {
     }
 
     private struct State {
-        var commands: [RendererCommand<CGTypes>]?
+        var tree: RenderTree<CGTypes>?
         var size: CGSize?
         var entries = [Int: [Entry]]()
         var hits = 0
@@ -82,11 +82,11 @@ final class CGFilterLayerCache: Sendable {
 
     init() {}
 
-    /// Empties the cache unless it was filled drawing an SVG with the same commands at the same size.
+    /// Empties the cache unless it was filled drawing an SVG with the same tree at the same size.
     func prepare(for svg: SVG, size: CGSize) {
         state.withLock {
-            if size == $0.size, let commands = $0.commands, Self.isSame(commands, svg.commands) { return }
-            $0.commands = svg.commands
+            if size == $0.size, let tree = $0.tree, Self.isSame(tree, svg.tree) { return }
+            $0.tree = svg.tree
             $0.size = size
             $0.entries.removeAll()
         }
@@ -94,7 +94,7 @@ final class CGFilterLayerCache: Sendable {
 
     func removeAll() {
         state.withLock {
-            $0.commands = nil
+            $0.tree = nil
             $0.size = nil
             $0.entries.removeAll()
         }
@@ -170,7 +170,7 @@ final class CGFilterLayerCache: Sendable {
     /// again when scrolled back, which would evaluate every filter again. The shared caches are held in an
     /// NSCache costed by the bytes of their bitmaps, so they are bounded and evicted under memory pressure.
     static func shared(for svg: SVG, size: CGSize) -> CGFilterLayerCache {
-        let key = SharedKey(commands: svg.commands, size: size)
+        let key = SharedKey(tree: svg.tree, size: size)
         if let cache = sharedCaches.object(forKey: key) {
             return cache
         }
@@ -191,15 +191,15 @@ final class CGFilterLayerCache: Sendable {
 
     // immutable
     final class SharedKey: NSObject, @unchecked Sendable {
-        let commands: [RendererCommand<CGTypes>]
+        let tree: RenderTree<CGTypes>
         let size: CGSize
         private let hashValue_: Int
 
-        init(commands: [RendererCommand<CGTypes>], size: CGSize) {
-            self.commands = commands
+        init(tree: RenderTree<CGTypes>, size: CGSize) {
+            self.tree = tree
             self.size = size
             var hasher = Hasher()
-            hasher.combine(commands.count)
+            hasher.combine(tree.nodes.count)
             hasher.combine(size.width)
             hasher.combine(size.height)
             self.hashValue_ = hasher.finalize()
@@ -209,15 +209,15 @@ final class CGFilterLayerCache: Sendable {
 
         override func isEqual(_ object: Any?) -> Bool {
             guard let other = object as? SharedKey else { return false }
-            return size == other.size && CGFilterLayerCache.isSame(commands, other.commands)
+            return size == other.size && CGFilterLayerCache.isSame(tree, other.tree)
         }
     }
 
-    // the same storage (the usual case, cheap) or equal commands (draws the same, compared only on change)
-    static func isSame(_ lhs: [RendererCommand<CGTypes>], _ rhs: [RendererCommand<CGTypes>]) -> Bool {
-        let lhsBase = lhs.withUnsafeBufferPointer { $0.baseAddress }
-        let rhsBase = rhs.withUnsafeBufferPointer { $0.baseAddress }
-        if lhsBase == rhsBase, lhs.count == rhs.count { return true }
+    // the same storage (the usual case, cheap) or equal nodes (draws the same, compared only on change)
+    static func isSame(_ lhs: RenderTree<CGTypes>, _ rhs: RenderTree<CGTypes>) -> Bool {
+        let lhsBase = lhs.nodes.withUnsafeBufferPointer { $0.baseAddress }
+        let rhsBase = rhs.nodes.withUnsafeBufferPointer { $0.baseAddress }
+        if lhsBase == rhsBase, lhs.nodes.count == rhs.nodes.count { return true }
         return lhs == rhs
     }
 }
@@ -314,23 +314,4 @@ struct CGFilterLayerFill: Sendable {
     }
 }
 
-extension RendererCommand<CGTypes> {
-
-    // the index of the popFilterLayer matching the pushFilterLayer at index
-    static func matchingPop(in commands: [RendererCommand<CGTypes>], from index: Int) -> Int? {
-        var depth = 0
-        for i in index..<commands.count {
-            switch commands[i] {
-            case .pushFilterLayer:
-                depth += 1
-            case .popFilterLayer:
-                depth -= 1
-                if depth == 0 { return i }
-            default:
-                break
-            }
-        }
-        return nil
-    }
-}
 #endif

@@ -50,7 +50,7 @@ struct RendererCoreGraphicsCostTests {
             """#
         )
 
-        let uniquePaths = Set(source.commands.allPaths.map(ObjectIdentifier.init))
+        let uniquePaths = Set(source.tree.commands.allPaths.map(ObjectIdentifier.init))
         #expect(uniquePaths.count == 1)
     }
 
@@ -66,7 +66,7 @@ struct RendererCoreGraphicsCostTests {
             """#
         )
 
-        let uniqueImages = Set(source.commands.allImages.map(ObjectIdentifier.init))
+        let uniqueImages = Set(source.tree.commands.allImages.map(ObjectIdentifier.init))
         #expect(uniqueImages.count == 1)
     }
 
@@ -81,8 +81,8 @@ struct RendererCoreGraphicsCostTests {
             """#
         )
 
-        #expect(source.commands.allPaths[0].estimatedCost == 168)
-        #expect(source.commands.estimatedCost == 232)
+        #expect(source.tree.commands.allPaths[0].estimatedCost == 168)
+        #expect(source.tree.estimatedCost == 232)
     }
 
     @Test
@@ -96,15 +96,16 @@ struct RendererCoreGraphicsCostTests {
             """#
         )
 
-        #expect(source.commands.allImages[0].estimatedCost == 100)
-        #expect(source.commands.estimatedCost == 108)
+        #expect(source.tree.commands.allImages[0].estimatedCost == 100)
+        #expect(source.tree.estimatedCost == 108)
     }
 
     @Test
     func shapesEstimatedCost() throws {
         let image = try #require(SVG(named: "shapes.svg", in: .test))
         // includes a translate and scale into the bounding box for each of the two objectBoundingBox gradients
-        #expect(image.commands.estimatedCost == 19252)
+        // and every leaf sets all of its paint, where the commands once left out what was already set
+        #expect(image.tree.estimatedCost == 19660)
     }
 }
 
