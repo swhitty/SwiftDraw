@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="40" viewBox="0 0 160 40">
+  <title>separators allowed in transform lists</title>
+  <!-- four matching diamonds -->
+  <rect width="10" height="10" fill="tomato" transform="translate(20 6) rotate(45) scale(2)" />
+  <rect width="10" height="10" fill="gold" transform="translate(60,6),rotate(45),scale(2)" />
+  <rect width="10" height="10" fill="seagreen" transform="translate(100, 6) , rotate(45) , scale(2)" />
+  <rect width="10" height="10" fill="steelblue" transform="translate (140 6) rotate (45) scale (2)" />
+</svg>

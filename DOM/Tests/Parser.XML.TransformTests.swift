@@ -131,4 +131,20 @@ struct ParserTransformTests {
             ]
         )
     }
+
+    @Test(arguments: [
+        "translate(4),scale(5, 6)",
+        "translate(4), scale(5, 6)",
+        "translate(4) , scale(5, 6)",
+        "translate (4) scale (5, 6)",
+        "translate\n(4)\nscale\n(5, 6)",
+    ])
+    func transformSeparators(text: String) throws {
+        #expect(try XMLParser().parseTransform(text) == [.translate(tx: 4, ty: 0), .scale(sx: 5, sy: 6)])
+    }
+
+    @Test(arguments: [",scale(2)", "scale(2),", "scale(2),,scale(3)", "scale", "scale(2) translate"])
+    func invalidTransformSeparators(text: String) {
+        #expect(throws: (any Error).self) { _ = try XMLParser().parseTransform(text) }
+    }
 }
