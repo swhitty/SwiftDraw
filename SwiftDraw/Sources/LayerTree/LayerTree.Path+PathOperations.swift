@@ -37,7 +37,8 @@ extension LayerTree.Path {
 
     /// The outline of the stroke as drawn, which may cross itself: filled non-zero it paints the stroke's area.
     /// Its curves stray up to a hundredth of `width` from the true offsets, so its structure doesn't change
-    /// with the width: the weights of an SF Symbol can be interpolated.
+    /// with the width: the weights of an SF Symbol can be interpolated. The lines dropped from it are short next
+    /// to `width` for the same reason, as corners that barely turn leave longer ones in a wider stroke.
     func strokeOutline(
         width: LayerTree.Float,
         cap: LayerTree.LineCap,
@@ -51,11 +52,45 @@ extension LayerTree.Path {
             miterLimit: miterLimit,
             accuracy: width / 100
         )
-        return LayerTree.Path(Self.tidied(outline))
+        return LayerTree.Path(Self.tidied(outline, minimumLength: width * 1e-6))
     }
 
     func strokeOutline(_ stroke: LayerTree.StrokeAttributes) -> LayerTree.Path {
         strokeOutline(width: stroke.width, cap: stroke.cap, join: stroke.join, miterLimit: stroke.miterLimit)
+    }
+
+    /// The same path with each curve cut into two halves.
+    func halvingCurves() -> LayerTree.Path {
+        var result = [Segment]()
+        var start = LayerTree.Point.zero
+        var current = LayerTree.Point.zero
+        for segment in Self.segments(of: path) {
+            let curve: BezierCurve
+            switch segment {
+            case let .move(to: p):
+                start = p
+                current = p
+                result.append(segment)
+                continue
+            case let .line(to: p):
+                current = p
+                result.append(segment)
+                continue
+            case let .quadCurve(to: p, control: c):
+                curve = BezierCurve(from: current, control: c, to: p)
+                current = p
+            case let .curve(to: p, control1: c1, control2: c2):
+                curve = BezierCurve(from: current, control1: c1, control2: c2, to: p)
+                current = p
+            case .close:
+                current = start
+                result.append(segment)
+                continue
+            }
+            let (first, second) = curve.split(at: 0.5)
+            result += [first.segment, second.segment]
+        }
+        return LayerTree.Path(result)
     }
 
     /// The same filled area, outlined without crossings or overlaps.
@@ -159,8 +194,8 @@ extension LayerTree.Path {
 extension LayerTree.Path {
 
     /// `path` with its quadratic curves raised to cubics, and without the lines that go nowhere that stroking and
-    /// boolean operations leave behind.
-    static func tidied(_ path: borrowing BezierPath) -> BezierPath {
+    /// boolean operations leave behind: those shorter than `minimumLength`, or than rounding noise without one.
+    static func tidied(_ path: borrowing BezierPath, minimumLength: LayerTree.Float? = nil) -> BezierPath {
         var result = BezierPath(capacity: path.count)
         var start = LayerTree.Point.zero
         var current = LayerTree.Point.zero
@@ -172,7 +207,7 @@ extension LayerTree.Path {
                 start = p
                 current = p
             case let .line(to: p):
-                guard !p.isNear(current) else { continue }
+                guard !p.isNear(current, tolerance: minimumLength) else { continue }
                 current = p
             case let .quadCurve(to: p, control: _), let .curve(to: p, control1: _, control2: _):
                 current = p
@@ -253,8 +288,8 @@ private extension LayerTree.Point {
 
     /// Within a few `Float` steps, where points that should meet can end up after stroking and boolean operations,
     /// leaving lines between them.
-    func isNear(_ other: LayerTree.Point) -> Bool {
-        let tolerance = 1e-6 * max(1, abs(x), abs(y))
+    func isNear(_ other: LayerTree.Point, tolerance: LayerTree.Float? = nil) -> Bool {
+        let tolerance = tolerance ?? 1e-6 * max(1, abs(x), abs(y))
         return abs(x - other.x) <= tolerance && abs(y - other.y) <= tolerance
     }
 }

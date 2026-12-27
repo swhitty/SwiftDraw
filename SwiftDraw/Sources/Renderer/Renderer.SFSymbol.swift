@@ -372,13 +372,19 @@ extension SFSymbolRenderer {
     }
 
     /// How a shape's stroke is added to a symbol. Cases are in order of preference.
-    enum StrokeMode: CaseIterable {
+    enum StrokeMode: Hashable, CaseIterable {
         /// a fill and its expanded stroke are one path, and hidden holes in a stroke are removed
         case merged
         /// a fill and its expanded stroke are two paths, and hidden holes in a stroke are shrunk to a point
         case separate
+        /// as `separate`, with each curve halved this many times before it is stroked. How many pieces a curve's
+        /// outline is made of depends on the width of the stroke, but not once the curve itself is short enough
+        case divided(halvings: Int)
         /// the stroke of a filled shape is left out
         case fillOnly
+
+        static let allCases: [StrokeMode] =
+            [.merged, .separate] + (1...3).map { .divided(halvings: $0) } + [.fillOnly]
     }
 
     /// Paths for each variant that has its own source. Merging a fill with its stroke or removing a hole can
@@ -403,10 +409,9 @@ extension SFSymbolRenderer {
         var paths = [[SymbolPath]](repeating: [], count: variants.count)
         for index in 0..<(isMatched ? shapeCount : 0) {
             let shapes = reorientingTogether(variants.map { $0[index] })
-            let mode =
-                StrokeMode.allCases.first { mode in
-                    isInterpolatable(shapes.map { $0[mode] ?? [] }, normalizes: mode != .merged)
-                } ?? .fillOnly
+            let mode = makeStrokeMode { mode, normalizes in
+                isInterpolatable(shapes.map { $0[mode] ?? [] }, normalizes: normalizes)
+            }
             warnIfUnstroked(shapes, mode: mode)
             for i in paths.indices {
                 paths[i] += shapes[i][mode] ?? []
@@ -419,10 +424,9 @@ extension SFSymbolRenderer {
                     (mode, reorientingTogether(variants.map { $0.flatMap { $0[mode] ?? [] } }))
                 }
             )
-            let mode =
-                StrokeMode.allCases.first { mode in
-                    isInterpolatable(wholes[mode]!, normalizes: mode != .merged)
-                } ?? .fillOnly
+            let mode = makeStrokeMode { mode, normalizes in
+                isInterpolatable(wholes[mode]!, normalizes: normalizes)
+            }
             warnIfUnstroked(variants.flatMap { $0 }, mode: mode)
             paths = wholes[mode]!
         }
@@ -433,6 +437,17 @@ extension SFSymbolRenderer {
             return first
         }
         return (next(regular), next(ultralight), next(black))
+    }
+
+    /// The first mode whose paths match in every variant as they are, else the first whose paths can be repaired.
+    /// Repairing pairs points of different parts of the outline, so a weight between the variants can look wrong.
+    private static func makeStrokeMode(
+        where isInterpolatable: (_ mode: StrokeMode, _ normalizes: Bool) -> Bool
+    ) -> StrokeMode {
+        let modes = StrokeMode.allCases.filter { $0 != .fillOnly }
+        return modes.first { isInterpolatable($0, false) }
+            ?? modes.first { $0 != .merged && isInterpolatable($0, true) }
+            ?? .fillOnly
     }
 
     /// A shape at each weight, with its even-odd fills reoriented together in each mode.
@@ -735,7 +750,13 @@ extension SFSymbolRenderer {
         strokeMode: StrokeMode,
         source: [Int]
     ) -> SymbolPath {
-        let outline = expandSolidOutlines(for: shape.path, stroke: stroke, collapsesHoles: strokeMode != .merged)
+        var path = shape.path
+        if case .divided(let halvings) = strokeMode {
+            for _ in 0..<halvings {
+                path = path.halvingCurves()
+            }
+        }
+        let outline = expandSolidOutlines(for: path, stroke: stroke, collapsesHoles: strokeMode != .merged)
         return SymbolPath(class: symbolClass, path: outline.applying(matrix: ctm), source: source)
     }
 
