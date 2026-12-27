@@ -62,6 +62,27 @@ struct LayerTreePathOperationsTests {
         #expect(outline.contains([Point(-0.9, 0), Point(10.9, 0), Point(-0.9, 0.9)]) == [true, true, false])
     }
 
+    @Test func halvingCurvesLeavesLinesWhole() {
+        let path = Path([
+            .move(to: Point(0, 0)),
+            .line(to: Point(8, 0)),
+            .quadCurve(to: Point(8, 8), control: Point(16, 4)),
+            .curve(to: Point(0, 8), control1: Point(8, 16), control2: Point(0, 16)),
+            .close,
+        ])
+        #expect(
+            path.halvingCurves().segments == [
+                .move(to: Point(0, 0)),
+                .line(to: Point(8, 0)),
+                .quadCurve(to: Point(12, 4), control: Point(12, 2)),
+                .quadCurve(to: Point(8, 8), control: Point(12, 6)),
+                .curve(to: Point(4, 14), control1: Point(8, 12), control2: Point(6, 14)),
+                .curve(to: Point(0, 8), control1: Point(2, 14), control2: Point(0, 12)),
+                .close,
+            ]
+        )
+    }
+
     @Test func unionAndIntersection() {
         let a = Path(square(0, 0, 10))
         let b = Path(square(5, 5, 10))

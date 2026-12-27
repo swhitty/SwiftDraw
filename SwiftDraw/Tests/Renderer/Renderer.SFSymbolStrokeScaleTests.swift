@@ -210,6 +210,34 @@ struct RendererSFSymbolStrokeScaleTests {
         #expect(ultralightSegments != regularSegments)
         #expect(blackSegments != regularSegments)
     }
+
+    @Test(
+        arguments: [
+            // the outline of a curve is cut into more pieces in a wider stroke
+            (#"<path d="M4 20C6 4 18 4 20 20"/>"#, 1),
+            (#"<path d="M4 20C6 4 18 4 20 20" fill="black"/>"#, 2),
+            // a corner this slight leaves a longer line in a wider stroke
+            (#"<path d="M4 12H12L20 12.0001"/>"#, 1),
+        ]
+    )
+    func strokeScaledVariantsHaveTheSameStructure(shape: String, pathCount: Int) throws {
+        let renderer = SFSymbolRenderer.makeStrokeScaling(
+            ultralight: .init(multiplier: 0.5),
+            black: .init(multiplier: 2.0)
+        )
+        let svg = #"""
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"
+                fill="none" stroke="black" stroke-width="2">\#(shape)</svg>
+            """#
+        let template = try SFSymbolTemplate.parse(renderer.render(regular: Data(svg.utf8)).svg)
+
+        let commands = [template.ultralight, template.regular, template.black].map {
+            $0.contents.paths.map { $0.segments.map(\.commandType) }
+        }
+        #expect(commands[1].count == pathCount)
+        #expect(commands[0] == commands[1])
+        #expect(commands[2] == commands[1])
+    }
 }
 
 private extension SFSymbolRenderer {
