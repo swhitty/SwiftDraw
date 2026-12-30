@@ -206,9 +206,9 @@ package extension XMLParser {
         return DOM.SVG.ViewBox(x: x, y: y, width: width, height: height)
     }
 
-    // Returns nil when raw is missing, or when a percent value has no viewport to resolve against
+    // Returns nil when raw is missing or `auto` (SVG 2 §8.12), or a percent with no viewport to resolve against
     func resolveRootDimension(_ raw: String?, viewport: DOM.Coordinate?, attribute: String) throws -> DOM.Coordinate? {
-        guard let raw, !raw.isEmpty else { return nil }
+        guard let raw, !raw.isEmpty, raw != "auto" else { return nil }
         var scanner = XMLParser.Scanner(text: raw)
         scanner.scanner.currentIndex = scanner.currentIndex
         guard let number = scanner.scanner.scanDoubleCompatibly() else {

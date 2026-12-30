@@ -170,6 +170,19 @@ struct ParserSVGTests {
     }
 
     @Test
+    func svgAutoDimensionsAreTreatedAsMissing() throws {
+        let node = XML.Element(name: "svg", attributes: ["width": "auto", "height": "auto", "viewBox": "0 0 150 75"])
+        let parsed = try DOMXMLParser().parseSVG(node)
+        #expect(parsed.width == 150)
+        #expect(parsed.height == 75)
+
+        node.attributes["height"] = "150"
+        let scaled = try DOMXMLParser().parseSVG(node)
+        #expect(scaled.width == 300)
+        #expect(scaled.height == 150)
+    }
+
+    @Test
     func svgMissingDimensionsAndViewBoxThrowsUnresolvable() {
         let node = XML.Element(name: "svg")
         var thrown: (any Error)?

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="auto" height="auto" viewBox="0 0 120 60">
+  <!-- width and height are auto, so the size comes from the viewBox -->
+  <rect x="5" y="5" width="110" height="50" fill="gold" />
+  <circle cx="60" cy="30" r="20" fill="tomato" />
+</svg>
